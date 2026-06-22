@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { MastersClient } from './MastersClient';
+import { MastersClient } from '@/app/(admin)/admin/masters/MastersClient';
 
 export const metadata = {
   title: 'Masters Parameters | Label B2B',
