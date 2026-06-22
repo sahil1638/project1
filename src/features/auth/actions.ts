@@ -1,0 +1,174 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { loginSchema, registerSchema, AuthState } from './types';
+
+/**
+ * Handles shared login for Admin, Salesperson, and Customer.
+ */
+export async function loginAction(state: AuthState | undefined, formData: FormData): Promise<AuthState> {
+  const email = formData.get('email') as string;
+  const password = formData.get('password') as string;
+
+  const validated = loginSchema.safeParse({ email, password });
+  if (!validated.success) {
+    return {
+      success: false,
+      errors: validated.error.flatten().fieldErrors,
+    };
+  }
+
+  const supabase = await createServerClient();
+  const { error, data } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (error || !data.user) {
+    return {
+      success: false,
+      errors: {
+        global: [error?.message || 'Invalid email or password'],
+      },
+    };
+  }
+
+  // Retrieve user profile to check role and status
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('user_type, status')
+    .eq('id', data.user.id)
+    .single();
+
+  if (profileError || !profile) {
+    // If no profile exists, sign out and error
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      errors: {
+        global: ['Account profile not found.'],
+      },
+    };
+  }
+
+  if (profile.status === 'disabled') {
+    await supabase.auth.signOut();
+    return {
+      success: false,
+      errors: {
+        global: ['Your account has been disabled. Please contact support.'],
+      },
+    };
+  }
+
+  if (profile.status === 'request') {
+    redirect('/pending-approval');
+  }
+
+  // Redirect based on role
+  if (profile.user_type === 'admin' || profile.user_type === 'salesperson') {
+    redirect('/admin/dashboard');
+  } else if (profile.user_type === 'customer') {
+    redirect('/customer/products');
+  }
+
+  redirect('/login');
+}
+
+/**
+ * Handles Customer Self-Registration.
+ */
+export async function registerCustomerAction(state: AuthState | undefined, formData: FormData): Promise<AuthState> {
+  const name = formData.get('name') as string;
+  const mobile_number = formData.get('mobile_number') as string;
+  const company_name = formData.get('company_name') as string;
+  const gst_number = formData.get('gst_number') as string;
+  const email = formData.get('email') as string;
+  const password = formData.get('password') as string;
+
+  const validated = registerSchema.safeParse({
+    name,
+    mobile_number,
+    company_name,
+    gst_number,
+    email,
+    password,
+  });
+
+  if (!validated.success) {
+    return {
+      success: false,
+      errors: validated.error.flatten().fieldErrors,
+    };
+  }
+
+  const supabase = await createServerClient();
+  const adminDb = createAdminClient();
+
+  // Create Auth User
+  const { error: signUpError, data: authData } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { name },
+    },
+  });
+
+  if (signUpError || !authData.user) {
+    return {
+      success: false,
+      errors: {
+        global: [signUpError?.message || 'Failed to create user credentials.'],
+      },
+    };
+  }
+
+  // Insert profile row using admin client to guarantee success (bypassing RLS chicken-and-egg)
+  const { error: profileError } = await adminDb
+    .from('profiles')
+    .insert({
+      id: authData.user.id,
+      user_type: 'customer',
+      status: 'request',
+      name,
+      mobile_number,
+      company_name,
+      gst_number,
+      email,
+    });
+
+  if (profileError) {
+    // If profile insert fails, clean up the auth user
+    await adminDb.auth.admin.deleteUser(authData.user.id);
+    return {
+      success: false,
+      errors: {
+        global: [profileError.message || 'Failed to initialize user profile.'],
+      },
+    };
+  }
+
+  // Insert global notification for internal users about the new registration
+  await adminDb
+    .from('notifications')
+    .insert({
+      user_id: null, // targets all admins/salespersons
+      type: 'new_registration',
+      title: 'New Registration Request',
+      message: `${name} has registered on behalf of ${company_name} (GST: ${gst_number}) and is awaiting approval.`,
+      reference_id: authData.user.id,
+    });
+
+  redirect('/pending-approval');
+}
+
+/**
+ * Handles Logout.
+ */
+export async function logoutAction() {
+  const supabase = await createServerClient();
+  await supabase.auth.signOut();
+  redirect('/login');
+}
