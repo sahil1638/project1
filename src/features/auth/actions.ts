@@ -1,8 +1,10 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { rateLimit } from '@/lib/rate-limit';
 import { loginSchema, registerSchema, AuthState } from './types';
 
 /**
@@ -17,6 +19,19 @@ export async function loginAction(state: AuthState | undefined, formData: FormDa
     return {
       success: false,
       errors: validated.error.flatten().fieldErrors,
+    };
+  }
+
+  // Rate limiting: 10 attempts per 15 minutes per IP + Email combination
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+  const limitResult = await rateLimit(`login:${ip}:${email}`, 10, 900);
+  if (!limitResult.success) {
+    return {
+      success: false,
+      errors: {
+        global: ['Too many login attempts. Please try again after 15 minutes.'],
+      },
     };
   }
 
@@ -101,6 +116,19 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
     return {
       success: false,
       errors: validated.error.flatten().fieldErrors,
+    };
+  }
+
+  // Rate limiting: 5 attempts per hour per IP
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+  const limitResult = await rateLimit(`register:${ip}`, 5, 3600);
+  if (!limitResult.success) {
+    return {
+      success: false,
+      errors: {
+        global: ['Too many registration attempts from this connection. Please try again later.'],
+      },
     };
   }
 

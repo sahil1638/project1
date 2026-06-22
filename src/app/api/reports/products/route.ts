@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { rateLimit } from '@/lib/rate-limit';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const supabase = await createClient();
 
@@ -9,6 +9,12 @@ export async function GET(request: NextRequest) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       return new Response('Unauthorized: No active session', { status: 401 });
+    }
+
+    // Rate limiting: 10 downloads per hour per user
+    const limitResult = await rateLimit(`report:products:${user.id}`, 10, 3600);
+    if (!limitResult.success) {
+      return new Response('Too many report exports. Please try again in an hour.', { status: 429 });
     }
 
     // 2. Authorize internal staff (Admin / Salesperson)
