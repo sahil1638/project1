@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { SidebarNav } from '@/components/SidebarNav';
+import { TopBar } from '@/components/TopBar';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -35,6 +36,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
         userEmail={profile.email}
       />
       <div className="flex-1 flex flex-col min-h-screen overflow-x-hidden">
+        <TopBar title="B2B Operations Management" />
         <main className="flex-1 flex flex-col bg-slate-950">
           {children}
         </main>

@@ -128,7 +128,7 @@ export async function disableCustomerAction(customerId: string, isEnabled: boole
  */
 export async function createCustomerManuallyAction(payload: any) {
   try {
-    const { supabase } = await verifyInternalUser();
+    await verifyInternalUser();
     const validated = manualCustomerSchema.parse(payload);
 
     // Create user in Supabase auth via admin client (Service Role required)
