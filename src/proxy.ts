@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Skip static assets, favicon, Next.js internals, and Auth callback routes
@@ -23,7 +23,7 @@ export async function middleware(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    // If credentials are not loaded yet (e.g. during build), bypass middleware checks
+    // If credentials are not loaded yet (e.g. during build), bypass proxy checks
     return NextResponse.next();
   }
 
@@ -129,7 +129,7 @@ export async function middleware(request: NextRequest) {
     }
   } catch (err) {
     // If the database is not ready or has connection issues, bypass block to allow initial setups
-    console.error('Middleware database query error:', err);
+    console.error('Proxy database query error:', err);
   }
 
   return supabaseResponse;

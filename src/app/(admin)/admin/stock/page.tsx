@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { StockClient } from './StockClient';
+import { StockClient } from '@/app/(admin)/admin/stock/StockClient';
 
 export const metadata = {
   title: 'Stock Management | Label B2B',

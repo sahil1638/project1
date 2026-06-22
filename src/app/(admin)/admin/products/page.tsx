@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { ProductsClient } from './ProductsClient';
+import { ProductsClient } from '@/app/(admin)/admin/products/ProductsClient';
 
 export const metadata = {
   title: 'Product Catalog | Label B2B',
