@@ -25,7 +25,7 @@ export default async function MastersPage() {
   ]);
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full">
       <MastersClient
         initialPaperTypes={paperTypesRes.data || []}
         initialPaperColors={paperColorsRes.data || []}

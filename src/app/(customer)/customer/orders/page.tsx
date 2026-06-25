@@ -5,6 +5,9 @@ import { OrdersClient } from '@/app/(customer)/customer/orders/OrdersClient';
 export const metadata = {
   title: 'My Orders | Label B2B',
   description: 'View your B2B order history and status tracking.',
+  alternates: {
+    canonical: '/customer/orders',
+  },
 };
 
 export default async function CustomerOrdersPage() {
@@ -47,7 +50,7 @@ export default async function CustomerOrdersPage() {
   }
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full">
       <OrdersClient initialOrders={orders || []} />
     </div>
   );

@@ -3,12 +3,9 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Users,
   Search,
   Building,
   UserPlus,
-  CheckCircle,
-  XCircle,
   AlertCircle,
   Loader2,
   Phone,
@@ -16,13 +13,16 @@ import {
   Landmark,
   ShieldAlert,
   ShieldCheck,
-  Plus,
   Clock,
-} from 'lucide-react';
+  User,
+  KeyRound,
+  Power,
+} from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast-provider';
 import {
   Table,
   TableBody,
@@ -34,11 +34,11 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Pagination, usePagination } from '@/components/ui/pagination';
 
 import {
   approveCustomerAction,
@@ -76,16 +76,12 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
   const [formMobile, setFormMobile] = useState('');
   const [formCompany, setFormCompany] = useState('');
   const [formGst, setFormGst] = useState('');
+  const [formPassword, setFormPassword] = useState('');
 
   // Outcome messaging states
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
-
-  const showTemporarySuccess = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(null), 4000);
-  };
+  const toast = useToast();
 
   // Filter customers logic
   const filteredCustomers = initialCustomers.filter((customer) => {
@@ -112,6 +108,13 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
       mobile.includes(query)
     );
   });
+  const {
+    currentPage,
+    pageSize,
+    paginatedItems: paginatedCustomers,
+    resetPage,
+    setPage,
+  } = usePagination(filteredCustomers);
 
   // Handle manual customer creation
   const handleOnboardSubmit = (e: React.FormEvent) => {
@@ -127,6 +130,11 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
       return;
     }
 
+    if (formPassword.length < 8) {
+      setErrorMsg('Password must be at least 8 characters.');
+      return;
+    }
+
     startTransition(async () => {
       const payload = {
         name: formName.trim(),
@@ -134,11 +142,12 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
         mobile_number: formMobile.trim(),
         company_name: formCompany.trim(),
         gst_number: upperGst,
+        password: formPassword,
       };
 
       const res = await createCustomerManuallyAction(payload);
       if (res.success) {
-        showTemporarySuccess(`Successfully onboarded and approved ${formName}!`);
+        toast.success(`Successfully onboarded and approved ${formName}!`, 'Customer Onboarded');
         setIsDialogOpen(false);
         // Reset form
         setFormName('');
@@ -146,6 +155,7 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
         setFormMobile('');
         setFormCompany('');
         setFormGst('');
+        setFormPassword('');
         router.refresh();
       } else {
         setErrorMsg(res.error || 'Failed to onboard customer.');
@@ -160,7 +170,7 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
       const res = await approveCustomerAction(customerId);
       setActioningId(null);
       if (res.success) {
-        showTemporarySuccess(`Customer profile for ${name} has been approved.`);
+        toast.success(`Customer profile for ${name} has been approved.`, 'Profile Approved');
         router.refresh();
       } else {
         setErrorMsg(res.error || 'Approval action failed.');
@@ -176,7 +186,7 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
       const res = await disableCustomerAction(customerId, setEnabled);
       setActioningId(null);
       if (res.success) {
-        showTemporarySuccess(`Customer ${name} login status has been updated.`);
+        toast.success(`Customer ${name} login status has been updated.`, 'Status Updated');
         router.refresh();
       } else {
         setErrorMsg(res.error || 'Status change action failed.');
@@ -200,20 +210,11 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/40 border border-slate-800 p-6 rounded-2xl backdrop-blur-md">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-200 via-white to-teal-200">
-            Customer Directory
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Verify pending registrations, onboard B2B entities, and control customer account authorization rules.
-          </p>
-        </div>
-
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
         <div className="flex items-center gap-3">
           <Button
             onClick={() => setIsDialogOpen(true)}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl py-2.5 font-medium shadow-md shadow-indigo-600/10 flex items-center gap-2 border border-indigo-500/20"
+            className="bg-indigo-650 hover:bg-indigo-700 text-white rounded-xl py-2.5 font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] flex items-center gap-2 border border-indigo-100/10 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Onboard Customer</span>
@@ -221,25 +222,17 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
         </div>
       </div>
 
-      {/* Outcome banners */}
-      {successMsg && (
-        <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-xl text-sm animate-in fade-in slide-in-from-top-2 duration-300">
-          <CheckCircle className="w-5 h-5 flex-shrink-0" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
       {errorMsg && (
-        <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 text-rose-400 p-4 rounded-xl text-sm animate-in fade-in slide-in-from-top-2 duration-300">
-          <AlertCircle className="w-5 h-5 flex-shrink-0" />
+        <div className="flex items-center gap-2 bg-rose-50 border border-rose-100 text-rose-700 p-4 rounded-xl text-sm animate-in fade-in slide-in-from-top-2 duration-300">
+          <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-500" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Search & Tabs control grid */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-2">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-3 md:pb-0">
         {/* Navigation Tabs */}
-        <div className="flex space-x-6 overflow-x-auto">
+        <div className="flex space-x-6 overflow-x-auto" role="tablist" aria-label="Customer status filters">
           {(['all', 'request', 'approved', 'disabled'] as const).map((tab) => {
             const count = initialCustomers.filter(c => tab === 'all' || c.status === tab).length;
             const tabLabels: Record<string, string> = {
@@ -252,12 +245,18 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
             return (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                onClick={() => {
+                  setActiveTab(tab);
+                  resetPage();
+                }}
                 className={cn(
-                  'pb-4 text-sm font-semibold tracking-wide border-b-2 px-1 transition-all duration-200 whitespace-nowrap',
+                  'pt-3 pb-3 text-sm font-semibold tracking-wide border-b-2 px-1 transition-colors duration-200 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 rounded-t-md',
                   activeTab === tab
-                    ? 'border-indigo-500 text-indigo-400'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-indigo-600 text-indigo-650 font-bold'
+                    : 'border-transparent text-slate-500 hover:text-slate-700'
                 )}
               >
                 {tabLabels[tab]} ({count})
@@ -268,39 +267,42 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
 
         {/* Search */}
         <div className="relative w-full md:w-72">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
             type="text"
             placeholder="Search by company, name, GST..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10 bg-slate-950/60 border-slate-800 text-slate-100 placeholder:text-slate-500 rounded-xl focus-visible:ring-indigo-600/50"
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              resetPage();
+            }}
+            className="pl-10 h-11 bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl focus-visible:ring-indigo-650/30"
           />
         </div>
       </div>
 
       {/* Customers Table */}
       {filteredCustomers.length === 0 ? (
-        <div className="bg-slate-900/40 border border-slate-800 p-12 text-center text-slate-500 rounded-2xl">
+        <div className="soft-card p-12 text-center text-slate-550 rounded-2xl">
           No customer profiles found matching selected filters.
         </div>
       ) : (
-        <div className="bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-md overflow-hidden">
+        <div className="soft-card overflow-hidden">
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="bg-slate-950/40 border-b border-slate-800">
-                <TableRow className="border-slate-800 hover:bg-slate-950/10">
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">B2B Customer Name</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">Company Details</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">GSTIN</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">Contacts</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">Registered On</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4">Status</TableHead>
-                  <TableHead className="text-slate-400 font-semibold px-6 py-4 text-right">Actions</TableHead>
+              <TableHeader className="bg-slate-50/70 border-b border-slate-200/85">
+                <TableRow className="border-slate-200 hover:bg-slate-50/10">
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">B2B Customer Name</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">Company Details</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">GSTIN</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">Contacts</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">Registered On</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4">Status</TableHead>
+                  <TableHead className="text-slate-650 font-bold px-6 py-4 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredCustomers.map((customer) => {
+                {paginatedCustomers.map((customer) => {
                   const regDate = new Date(customer.created_at).toLocaleDateString('en-IN', {
                     day: 'numeric',
                     month: 'short',
@@ -308,11 +310,11 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                   });
 
                   return (
-                    <TableRow key={customer.id} className="border-slate-800 hover:bg-slate-900/20 transition-colors duration-150">
+                    <TableRow key={customer.id} className="border-slate-100 hover:bg-slate-50/60 transition-colors duration-150">
                       {/* Name & Avatar */}
-                      <TableCell className="px-6 py-4 font-semibold text-slate-200">
+                      <TableCell className="px-6 py-4 font-semibold text-slate-800">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-slate-300">
+                          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-250 flex items-center justify-center font-bold text-xs text-slate-600">
                             {customer.name[0].toUpperCase()}
                           </div>
                           <span>{customer.name}</span>
@@ -320,18 +322,18 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                       </TableCell>
 
                       {/* Company Name */}
-                      <TableCell className="px-6 py-4 text-slate-300">
-                        <div className="flex items-center gap-1.5 text-xs">
-                          <Building className="w-3.5 h-3.5 text-slate-500" />
+                      <TableCell className="px-6 py-4 text-slate-700">
+                        <div className="flex items-center gap-1.5 text-xs font-medium">
+                          <Building className="w-3.5 h-3.5 text-slate-400" />
                           <span>{customer.company_name || '—'}</span>
                         </div>
                       </TableCell>
 
                       {/* GST number */}
-                      <TableCell className="px-6 py-4 font-mono text-xs uppercase tracking-wider text-slate-300">
+                      <TableCell className="px-6 py-4 font-mono text-xs uppercase tracking-wider text-slate-700 font-semibold">
                         {customer.gst_number ? (
                           <div className="flex items-center gap-1.5">
-                            <Landmark className="w-3.5 h-3.5 text-slate-500" />
+                            <Landmark className="w-3.5 h-3.5 text-slate-400" />
                             <span>{customer.gst_number}</span>
                           </div>
                         ) : (
@@ -340,21 +342,21 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                       </TableCell>
 
                       {/* Contact values */}
-                      <TableCell className="px-6 py-4 text-slate-400 text-xs">
-                        <div className="space-y-1">
+                      <TableCell className="px-6 py-4 text-slate-500 text-xs">
+                        <div className="space-y-1 font-medium">
                           <div className="flex items-center gap-1.5">
-                            <Mail className="w-3 h-3 text-slate-500" />
+                            <Mail className="w-3 h-3 text-slate-400" />
                             <span>{customer.email}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <Phone className="w-3 h-3 text-slate-500" />
+                            <Phone className="w-3 h-3 text-slate-400" />
                             <span>{customer.mobile_number}</span>
                           </div>
                         </div>
                       </TableCell>
 
                       {/* Reg date */}
-                      <TableCell className="px-6 py-4 text-slate-400 text-xs">
+                      <TableCell className="px-6 py-4 text-slate-500 text-xs font-medium">
                         {regDate}
                       </TableCell>
 
@@ -366,9 +368,9 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                             getStatusBadgeStyles(customer.status)
                           )}
                         >
-                          {customer.status === 'request' && <Clock className="w-3 h-3" />}
-                          {customer.status === 'approved' && <ShieldCheck className="w-3 h-3" />}
-                          {customer.status === 'disabled' && <ShieldAlert className="w-3 h-3" />}
+                          {customer.status === 'request' && <Clock className="w-3 h-3 text-amber-600" />}
+                          {customer.status === 'approved' && <ShieldCheck className="w-3 h-3 text-emerald-600" />}
+                          {customer.status === 'disabled' && <ShieldAlert className="w-3 h-3 text-rose-600" />}
                           {customer.status}
                         </span>
                       </TableCell>
@@ -381,7 +383,7 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                               onClick={() => handleApprove(customer.id, customer.name)}
                               disabled={actioningId !== null}
                               size="sm"
-                              className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg shadow-sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
                             >
                               {actioningId === customer.id ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -396,13 +398,15 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                               onClick={() => handleStatusToggle(customer.id, customer.status, customer.name)}
                               disabled={actioningId !== null}
                               variant="ghost"
-                              size="sm"
-                              className="text-rose-400 hover:text-white hover:bg-rose-500/15 text-xs font-semibold rounded-lg"
+                              size="icon"
+                              aria-label={`Suspend ${customer.name}`}
+                              data-tooltip="Suspend"
+                              className="h-8 w-8 text-rose-605 hover:text-rose-800 hover:bg-rose-50 rounded-lg cursor-pointer"
                             >
                               {actioningId === customer.id ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : (
-                                'Suspend Account'
+                                <Power className="w-4 h-4" />
                               )}
                             </Button>
                           )}
@@ -412,13 +416,15 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
                               onClick={() => handleStatusToggle(customer.id, customer.status, customer.name)}
                               disabled={actioningId !== null}
                               variant="ghost"
-                              size="sm"
-                              className="text-emerald-400 hover:text-white hover:bg-emerald-500/15 text-xs font-semibold rounded-lg"
+                              size="icon"
+                              aria-label={`Reactivate ${customer.name}`}
+                              data-tooltip="Reactivate"
+                              className="h-8 w-8 text-emerald-605 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg cursor-pointer"
                             >
                               {actioningId === customer.id ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
                               ) : (
-                                'Reactivate'
+                                <Power className="w-4 h-4" />
                               )}
                             </Button>
                           )}
@@ -430,112 +436,159 @@ export function CustomersClient({ initialCustomers }: CustomersClientProps) {
               </TableBody>
             </Table>
           </div>
+          <Pagination
+            totalItems={filteredCustomers.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
       {/* Onboard Customer Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="bg-slate-900 border border-slate-800 text-slate-100 max-w-md rounded-2xl p-6 shadow-2xl">
+        <DialogContent className="bg-white border border-slate-200 text-slate-800 max-w-full sm:max-w-xl rounded-2xl p-6 shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-indigo-400" />
+            <DialogTitle className="text-lg font-bold text-slate-850 flex items-center gap-2 font-heading">
+              <UserPlus className="w-5 h-5 text-indigo-600" />
               <span>Onboard New B2B Customer</span>
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-400">
-              Provide legal entity credentials and contact information to create a verified, instantly active customer account.
-            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleOnboardSubmit} className="space-y-4 pt-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="cust-name" className="text-xs font-semibold text-slate-300">
-                Primary Contact Name
-              </Label>
-              <Input
-                id="cust-name"
-                type="text"
-                placeholder="e.g. Ramesh Kumar"
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                required
-                className="bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-650 rounded-xl"
-              />
+            {/* Row 1: Contact Name & Mobile Number */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="cust-name" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
+                  Contact Name
+                </Label>
+                <div className="relative">
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    id="cust-name"
+                    type="text"
+                    placeholder="e.g. Ramesh Kumar"
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    required
+                    className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="cust-mobile" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
+                  Mobile Number
+                </Label>
+                <div className="relative">
+                  <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    id="cust-mobile"
+                    type="tel"
+                    placeholder="e.g. 9876543210"
+                    value={formMobile}
+                    onChange={(e) => setFormMobile(e.target.value)}
+                    required
+                    className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11"
+                  />
+                </div>
+              </div>
             </div>
 
+            {/* Row 2: Company Name & GST Number */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="cust-company" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
+                  Company Name
+                </Label>
+                <div className="relative">
+                  <Building className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    id="cust-company"
+                    type="text"
+                    placeholder="e.g. Kumar Packers Pvt Ltd"
+                    value={formCompany}
+                    onChange={(e) => setFormCompany(e.target.value)}
+                    required
+                    className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="cust-gst" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
+                  GST Number
+                </Label>
+                <div className="relative">
+                  <Landmark className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    id="cust-gst"
+                    type="text"
+                    maxLength={15}
+                    placeholder="e.g. 22AAAAA1111A1Z1"
+                    value={formGst}
+                    onChange={(e) => setFormGst(e.target.value)}
+                    required
+                    className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11 font-mono uppercase tracking-wider"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3: Email Address */}
             <div className="space-y-1.5">
-              <Label htmlFor="cust-email" className="text-xs font-semibold text-slate-300">
+              <Label htmlFor="cust-email" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
                 Email Address
               </Label>
-              <Input
-                id="cust-email"
-                type="email"
-                placeholder="e.g. ramesh@company.com"
-                value={formEmail}
-                onChange={(e) => setFormEmail(e.target.value)}
-                required
-                className="bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-650 rounded-xl"
-              />
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  id="cust-email"
+                  type="email"
+                  placeholder="e.g. ramesh@company.com"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  required
+                  className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11"
+                />
+              </div>
             </div>
 
+            {/* Row 4: Create Password */}
             <div className="space-y-1.5">
-              <Label htmlFor="cust-mobile" className="text-xs font-semibold text-slate-300">
-                Mobile / Contact Number
+              <Label htmlFor="cust-password" className="text-xs font-semibold text-slate-650 uppercase tracking-wider">
+                Create Password
               </Label>
-              <Input
-                id="cust-mobile"
-                type="tel"
-                placeholder="e.g. 9876543210"
-                value={formMobile}
-                onChange={(e) => setFormMobile(e.target.value)}
-                required
-                className="bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-650 rounded-xl"
-              />
+              <div className="relative">
+                <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  id="cust-password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={formPassword}
+                  onChange={(e) => setFormPassword(e.target.value)}
+                  required
+                  className="pl-10 bg-slate-50/50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl h-11"
+                />
+              </div>
+              <span className="text-[10px] text-slate-500 block leading-normal mt-1">
+                Must be at least 8 characters. Provide this password to the customer for their initial sign in.
+              </span>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="cust-company" className="text-xs font-semibold text-slate-300">
-                Registered Company Name
-              </Label>
-              <Input
-                id="cust-company"
-                type="text"
-                placeholder="e.g. Kumar Packers Pvt Ltd"
-                value={formCompany}
-                onChange={(e) => setFormCompany(e.target.value)}
-                required
-                className="bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-650 rounded-xl"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cust-gst" className="text-xs font-semibold text-slate-300">
-                India GSTIN (15-character code)
-              </Label>
-              <Input
-                id="cust-gst"
-                type="text"
-                maxLength={15}
-                placeholder="e.g. 22AAAAA1111A1Z1"
-                value={formGst}
-                onChange={(e) => setFormGst(e.target.value)}
-                required
-                className="bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-650 rounded-xl font-mono uppercase tracking-wider"
-              />
-            </div>
-
-            <DialogFooter className="pt-4 border-t border-slate-800 gap-2">
+            <DialogFooter className="pt-4 border-t border-slate-100 gap-2 sm:gap-0">
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setIsDialogOpen(false)}
-                className="text-slate-400 hover:text-white hover:bg-slate-800 text-sm font-semibold rounded-xl"
+                className="rounded-xl border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={isPending}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl"
+                className="bg-indigo-650 hover:bg-indigo-700 text-white rounded-xl font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] min-w-28 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isPending ? (
                   <>

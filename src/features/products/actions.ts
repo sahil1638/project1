@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 
 // Product validation schema
-export const productSchema = z.object({
+const productSchema = z.object({
   paper_type_id: z.string().uuid('Paper type is required'),
   paper_color_id: z.string().uuid('Paper color is required'),
   label_size_id: z.string().uuid('Label size is required'),
@@ -17,7 +17,7 @@ export const productSchema = z.object({
 });
 
 // Stock validation schema
-export const stockSchema = z.object({
+const stockSchema = z.object({
   roll_count: z.coerce.number().int().nonnegative('Roll count must be 0 or greater'),
 });
 

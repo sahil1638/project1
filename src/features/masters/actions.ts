@@ -5,22 +5,22 @@ import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 
 // Form validation schemas
-export const paperSchema = z.object({
+const paperSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name must be less than 100 characters'),
 });
 
-export const coreSizeSchema = z.object({
+const coreSizeSchema = z.object({
   value: z.coerce.number().positive('Value must be positive'),
   unit: z.string().min(1, 'Unit is required').default('inch'),
 });
 
-export const labelSizeSchema = z.object({
+const labelSizeSchema = z.object({
   width: z.coerce.number().positive('Width must be positive'),
   height: z.coerce.number().positive('Height must be positive'),
   unit: z.string().min(1, 'Unit is required').default('mm'),
 });
 
-export const upsSchema = z.object({
+const upsSchema = z.object({
   value: z.coerce.number().int().positive('UPS value must be a positive integer'),
 });
 
@@ -158,6 +158,35 @@ export async function toggleMasterActiveAction(
       .eq('id', id);
 
     if (error) {
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath('/admin/masters');
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Operation failed' };
+  }
+}
+
+/**
+ * Deletes a master record permanently.
+ */
+export async function deleteMasterAction(
+  type: MasterType,
+  id: string
+) {
+  try {
+    const supabase = await verifyInternalUser();
+
+    const { error } = await supabase
+      .from(type)
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      if (error.code === '23503') {
+        return { success: false, error: 'Cannot delete this parameter as it is currently linked to one or more products.' };
+      }
       return { success: false, error: error.message };
     }
 

@@ -48,7 +48,11 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicRoute = pathname === '/login' || pathname === '/register';
+  const isPublicRoute =
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/forgot-password' ||
+    pathname === '/reset-password';
   const isPendingRoute = pathname === '/pending-approval';
 
   // 1. Unauthenticated Route Access

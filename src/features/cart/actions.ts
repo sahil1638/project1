@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
+import { headers } from 'next/headers';
+import { rateLimit } from '@/lib/rate-limit';
 
 const cartAddSchema = z.object({
   productId: z.string().uuid(),
@@ -145,6 +147,17 @@ export async function placeFixedOrderAction(notes?: string) {
   try {
     const { supabase, customerId, customerProfile } = await verifyCustomerUser();
 
+    // Rate limiting: 5 order attempts per 15 minutes per customer IP + ID
+    const headerList = await headers();
+    const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+    const limitResult = await rateLimit(`order:${customerId}:${ip}`, 5, 900);
+    if (!limitResult.success) {
+      return {
+        success: false,
+        error: 'Too many order placement requests. Please try again after 15 minutes.',
+      };
+    }
+
     // 1. Fetch current cart items
     const { data: cartItems, error: fetchCartError } = await supabase
       .from('cart_items')
@@ -215,7 +228,7 @@ export async function placeFixedOrderAction(notes?: string) {
 }
 
 // Custom Order Schema
-export const customOrderSchema = z.object({
+const customOrderSchema = z.object({
   custom_paper_type: z.string().min(1, 'Paper type is required'),
   custom_paper_color: z.string().min(1, 'Paper color is required'),
   custom_label_size: z.string().min(1, 'Label size is required'),
@@ -235,6 +248,17 @@ export async function submitCustomOrderAction(payload: any) {
   try {
     const { supabase, customerId, customerProfile } = await verifyCustomerUser();
     const validated = customOrderSchema.parse(payload);
+
+    // Rate limiting: 5 order attempts per 15 minutes per customer IP + ID
+    const headerList = await headers();
+    const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+    const limitResult = await rateLimit(`order:${customerId}:${ip}`, 5, 900);
+    if (!limitResult.success) {
+      return {
+        success: false,
+        error: 'Too many order placement requests. Please try again after 15 minutes.',
+      };
+    }
 
     // 1. Create the Order in 'draft' status (pending approval)
     const { data: order, error: orderError } = await supabase

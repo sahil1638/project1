@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Users,
@@ -12,7 +11,7 @@ import {
   UserX,
   Loader2,
   Calendar,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -25,16 +24,9 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast-provider';
 import { toggleUserStatusAction } from '@/features/users/actions';
-
-interface UserRecord {
-  id: string;
-  name: string;
-  email: string;
-  mobile_number: string;
-  user_type: 'admin' | 'salesperson' | 'customer';
-  status: 'request' | 'approved' | 'disabled';
-  created_at: string;
-}
+import { Pagination, usePagination } from '@/components/ui/pagination';
+import { UserModal } from '@/components/users/UserModal';
+import type { UserRecord } from '@/components/users/UserForm';
 
 interface UsersClientProps {
   initialUsers: UserRecord[];
@@ -43,11 +35,16 @@ interface UsersClientProps {
 
 export function UsersClient({ initialUsers, currentUserId }: UsersClientProps) {
   const router = useRouter();
-  const { success, error } = useToast();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
-  
+
   const [searchTerm, setSearchTerm] = useState('');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // Modal state
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserRecord | null>(null);
 
   const filteredUsers = initialUsers.filter(
     (user) =>
@@ -55,27 +52,35 @@ export function UsersClient({ initialUsers, currentUserId }: UsersClientProps) {
       user.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const {
+    currentPage,
+    pageSize,
+    paginatedItems: paginatedUsers,
+    resetPage,
+    setPage,
+  } = usePagination(filteredUsers);
+
   const handleToggleStatus = (userId: string, currentStatus: string, name: string) => {
     if (userId === currentUserId) {
-      error('You cannot disable your own administrator account.');
+      toast.error('You cannot disable your own administrator account.');
       return;
     }
 
     const nextIsEnabled = currentStatus === 'disabled';
-    
+
     setTogglingId(userId);
     startTransition(async () => {
       const res = await toggleUserStatusAction(userId, nextIsEnabled);
       setTogglingId(null);
-      
+
       if (res.success) {
-        success(
+        toast.success(
           `${name} account has been ${nextIsEnabled ? 'enabled' : 'disabled'} successfully.`,
           'Status Updated'
         );
         router.refresh();
       } else {
-        error(res.error || 'Failed to update user status.', 'Operation Failed');
+        toast.error(res.error || 'Failed to update user status.', 'Operation Failed');
       }
     });
   };
@@ -83,134 +88,156 @@ export function UsersClient({ initialUsers, currentUserId }: UsersClientProps) {
   return (
     <div className="space-y-6">
       {/* Header Panel */}
-      <div className="bg-slate-900/40 border border-slate-800 p-6 rounded-2xl backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-            <Users className="w-6 h-6 text-indigo-400" />
-            <span>Internal Users Management</span>
-          </h1>
-          <p className="text-sm text-slate-400">
-            Manage system administrators and salesperson accounts who process orders and catalogs.
-          </p>
-        </div>
-        <Link href="/admin/users/new" className="self-start sm:self-auto">
-          <Button className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/10 transition-all duration-150">
-            <UserPlus className="w-4 h-4" />
-            <span>Add Internal User</span>
-          </Button>
-        </Link>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
+        <Button
+          onClick={() => setIsAddOpen(true)}
+          className="self-start md:self-auto bg-indigo-650 hover:bg-indigo-700 text-white font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] px-5 py-2.5 rounded-xl flex items-center gap-2 border border-indigo-100/10 transition-colors duration-200 cursor-pointer"
+        >
+          <UserPlus className="w-4 h-4" />
+          <span>Add Internal User</span>
+        </Button>
       </div>
 
       {/* Filter and Search Panel */}
-      <div className="flex items-center gap-4 bg-slate-900/20 border border-slate-800/60 p-4 rounded-xl backdrop-blur-sm">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500" />
-          <Input
-            placeholder="Search by name or email address..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10 bg-slate-950 border-slate-800 text-slate-100 placeholder:text-slate-500 focus-visible:ring-indigo-600/50 rounded-xl"
-          />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-2">
+        <div className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <Users className="w-5 h-5 text-indigo-550" />
+          <span>
+            Showing {filteredUsers.length} of {initialUsers.length} users
+          </span>
         </div>
-        <div className="text-xs text-slate-500 font-medium">
-          Showing {filteredUsers.length} of {initialUsers.length} users
+        <div className="relative w-full md:w-72">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Input
+            placeholder="Search by name or email..."
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              resetPage();
+            }}
+            className="pl-10 h-11 bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl focus-visible:ring-indigo-650/30"
+          />
         </div>
       </div>
 
       {/* Users Table */}
-      <div className="bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-md overflow-hidden">
+      <div className="soft-card overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader className="bg-slate-950/40 border-b border-slate-800">
-              <TableRow className="border-slate-800 hover:bg-slate-950/10">
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">User Details</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Role</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Status</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Registered Date</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4 text-right">Actions</TableHead>
+            <TableHeader className="bg-slate-50/70 border-b border-slate-200/85">
+              <TableRow className="border-slate-200 hover:bg-slate-50/10">
+                <TableHead className="text-slate-650 font-bold px-6 py-4">User Details</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Email</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Role</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Status</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Registered Date</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4 text-right">
+                  Actions
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredUsers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-12 text-slate-500">
+                <TableRow className="border-slate-100 hover:bg-transparent">
+                  <TableCell colSpan={6} className="text-center py-12 text-slate-400 text-sm">
                     No internal users found matching your search.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredUsers.map((user) => {
+                paginatedUsers.map((user) => {
                   const isSelf = user.id === currentUserId;
                   const isUserDisabled = user.status === 'disabled';
 
                   return (
                     <TableRow
                       key={user.id}
-                      className="border-slate-800 hover:bg-slate-900/20 group transition-colors duration-150"
+                      className="border-slate-100 hover:bg-slate-50/60 transition-colors duration-150"
                     >
                       <TableCell className="px-6 py-4">
-                        <div className="font-semibold text-slate-200 flex items-center gap-2">
+                        <div className="font-semibold text-slate-800 flex items-center gap-2">
                           <span>{user.name}</span>
                           {isSelf && (
-                            <span className="text-[10px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 font-semibold px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] bg-indigo-50 border border-indigo-200 text-indigo-650 font-semibold px-2 py-0.5 rounded-full">
                               You
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5">{user.email}</div>
-                        <div className="text-[10px] text-slate-500 mt-1">Mobile: {user.mobile_number}</div>
+                      </TableCell>
+                      <TableCell className="px-6 py-4 text-xs text-slate-500 font-medium">
+                        {user.email}
                       </TableCell>
                       <TableCell className="px-6 py-4">
                         <span
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                            user.user_type === 'admin'
-                              ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
-                              : 'bg-blue-500/10 border-blue-500/20 text-blue-400'
-                          }`}
+                          className={`text-xs font-bold px-2.5 py-1 rounded-full border ${user.user_type === 'admin'
+                              ? 'bg-purple-50 border-purple-200 text-purple-700'
+                              : 'bg-blue-50 border-blue-200 text-blue-700'
+                            }`}
                         >
                           {user.user_type === 'admin' ? 'Admin' : 'Salesperson'}
                         </span>
                       </TableCell>
                       <TableCell className="px-6 py-4">
                         <span
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                            isUserDisabled
-                              ? 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-                              : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${isUserDisabled
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-teal-50 border-teal-200 text-teal-700'
+                            }`}
                         >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${isUserDisabled ? 'bg-rose-500' : 'bg-teal-500'
+                              }`}
+                          />
                           {isUserDisabled ? 'Disabled' : 'Active'}
                         </span>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-xs text-slate-400 font-medium">
+                      <TableCell className="px-6 py-4 text-xs text-slate-550 font-medium">
                         <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                          <span>{new Date(user.created_at).toLocaleDateString()}</span>
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>
+                            {new Date(user.created_at).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
                         </div>
                       </TableCell>
                       <TableCell className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <Link href={`/admin/users/${user.id}/edit`}>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8.5 w-8.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/40"
-                              title="Edit User"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                          </Link>
-                          
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={isPending && togglingId === user.id}
-                            onClick={() => handleToggleStatus(user.id, user.status, user.name)}
-                            className={`h-8.5 w-8.5 rounded-lg ${
-                              isUserDisabled
-                                ? 'text-emerald-400 hover:text-white hover:bg-emerald-500/20'
-                                : 'text-rose-400 hover:text-white hover:bg-rose-500/20'
-                            }`}
-                            title={isUserDisabled ? 'Enable Account' : 'Disable Account'}
+                            onClick={() => {
+                              setEditingUser(user);
+                              setIsEditOpen(true);
+                            }}
+                            className="h-8.5 w-8.5 rounded-lg text-slate-405 hover:text-slate-800 hover:bg-slate-100 transition-colors duration-150 cursor-pointer"
+                            data-tooltip="Edit User"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={isSelf || (isPending && togglingId === user.id)}
+                            onClick={() => {
+                              if (isSelf) return;
+                              handleToggleStatus(user.id, user.status, user.name);
+                            }}
+                            className={`h-8.5 w-8.5 rounded-lg transition-colors duration-150 cursor-pointer ${isSelf
+                                ? 'text-slate-300 cursor-not-allowed hover:bg-transparent'
+                                : isUserDisabled
+                                  ? 'text-teal-600 hover:text-teal-800 hover:bg-teal-50'
+                                  : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
+                              }`}
+                            data-tooltip={
+                              isSelf
+                                ? 'Own Account'
+                                : isUserDisabled
+                                  ? 'Enable'
+                                  : 'Disable'
+                            }
                           >
                             {isPending && togglingId === user.id ? (
                               <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
@@ -229,7 +256,44 @@ export function UsersClient({ initialUsers, currentUserId }: UsersClientProps) {
             </TableBody>
           </Table>
         </div>
+        <Pagination
+          totalItems={filteredUsers.length}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </div>
+
+      {/* Add User Modal */}
+      <UserModal
+        mode="create"
+        isOpen={isAddOpen}
+        onOpenChange={(open) => {
+          setIsAddOpen(open);
+        }}
+        onSuccess={() => {
+          setIsAddOpen(false);
+          router.refresh();
+        }}
+      />
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <UserModal
+          mode="edit"
+          isOpen={isEditOpen}
+          onOpenChange={(open) => {
+            if (!open) setEditingUser(null);
+            setIsEditOpen(open);
+          }}
+          onSuccess={() => {
+            setIsEditOpen(false);
+            setEditingUser(null);
+            router.refresh();
+          }}
+          targetUser={editingUser}
+        />
+      )}
     </div>
   );
 }

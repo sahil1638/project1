@@ -13,7 +13,7 @@ import {
   Database,
   Layers,
   FileSpreadsheet,
-} from 'lucide-react';
+} from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 export const metadata = {
@@ -69,7 +69,7 @@ export default async function DashboardPage() {
       value: metrics.pendingCustomersCount,
       description: 'Registration requests awaiting approval',
       icon: ShieldCheck,
-      color: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
+      color: 'text-amber-600 bg-amber-50 border-amber-200/50',
       link: '/admin/customers',
     },
     {
@@ -77,7 +77,7 @@ export default async function DashboardPage() {
       value: metrics.activeCustomersCount,
       description: 'Approved company buyers onboarded',
       icon: Building,
-      color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
+      color: 'text-emerald-600 bg-emerald-50 border-emerald-200/50',
       link: '/admin/customers',
     },
     {
@@ -85,7 +85,7 @@ export default async function DashboardPage() {
       value: metrics.lowStockCount,
       description: 'Products with low roll inventory (<10 boxes)',
       icon: AlertTriangle,
-      color: 'text-rose-400 bg-rose-400/10 border-rose-400/20',
+      color: 'text-rose-600 bg-rose-50 border-rose-200/50',
       link: '/admin/stock',
     },
     {
@@ -93,7 +93,7 @@ export default async function DashboardPage() {
       value: metrics.ordersCount,
       description: 'Total fixed & custom order requests',
       icon: PackageCheck,
-      color: 'text-sky-400 bg-sky-400/10 border-sky-400/20',
+      color: 'text-sky-600 bg-sky-50 border-sky-200/50',
       link: '/admin/orders',
     },
   ];
@@ -144,39 +144,37 @@ export default async function DashboardPage() {
   ];
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-8 w-full">
       {/* Welcome Heading */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="animate-in fade-in duration-300">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-white bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-100 to-slate-400">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-850 font-heading">
             Welcome, {profile.name}
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Operational dashboard and key metrics for the Label B2B system.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300">
-          <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-          <span>Role: {profile.user_type === 'admin' ? 'Administrator' : 'Salesperson'}</span>
         </div>
       </div>
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {kpis.map((kpi) => {
+        {kpis.map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
-            <Link key={kpi.title} href={kpi.link}>
-              <div className="h-full bg-slate-900/40 border border-slate-800/80 hover:border-slate-700/80 rounded-2xl p-6 backdrop-blur-md transition-all duration-200 hover:scale-[1.01] hover:shadow-lg hover:shadow-indigo-600/5 group flex flex-col justify-between space-y-4">
+            <Link
+              key={kpi.title}
+              href={kpi.link}
+              aria-label={`Open ${kpi.title}`}
+              className="group block rounded-2xl animate-in fade-in slide-in-from-bottom-4 duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+              style={{ animationDelay: `${idx * 50}ms` }}
+            >
+              <div className="soft-card soft-card-hover p-6 flex flex-col justify-between space-y-4 h-full transition-colors duration-200">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{kpi.title}</span>
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{kpi.title}</span>
                   <div className={cn('p-2.5 rounded-xl border flex items-center justify-center', kpi.color)}>
                     <Icon className="w-5 h-5" />
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-3xl font-extrabold text-white">{kpi.value.toLocaleString()}</h3>
-                  <p className="text-xs text-slate-500 mt-1">{kpi.description}</p>
+                  <h3 className="text-3xl font-extrabold text-slate-800 font-heading">{kpi.value.toLocaleString()}</h3>
                 </div>
               </div>
             </Link>
@@ -187,10 +185,9 @@ export default async function DashboardPage() {
       {/* Main Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Order Status Distribution */}
-        <div className="lg:col-span-1 bg-slate-900/40 border border-slate-800/80 rounded-2xl p-6 backdrop-blur-md space-y-6">
+        <div className="lg:col-span-1 soft-card p-6 space-y-6">
           <div>
-            <h2 className="text-lg font-bold text-white">Order Status Lifecycle</h2>
-            <p className="text-xs text-slate-500 mt-1">Breakdown of orders in each operational phase.</p>
+            <h2 className="text-lg font-bold text-slate-850 font-heading">Order Status Lifecycle</h2>
           </div>
 
           <div className="space-y-4">
@@ -199,12 +196,12 @@ export default async function DashboardPage() {
               const percentage = Math.round((count / total) * 100);
 
               const statusColors: Record<string, string> = {
-                draft: 'bg-slate-600 text-slate-300',
-                placed: 'bg-sky-500 text-sky-200',
-                processing: 'bg-amber-500 text-amber-200',
-                dispatched: 'bg-indigo-500 text-indigo-200',
-                delivered: 'bg-emerald-500 text-emerald-200',
-                cancelled: 'bg-rose-500 text-rose-200',
+                draft: 'bg-slate-400 text-slate-700',
+                placed: 'bg-sky-500 text-sky-700',
+                processing: 'bg-amber-500 text-amber-700',
+                dispatched: 'bg-indigo-600 text-indigo-700',
+                delivered: 'bg-emerald-500 text-emerald-700',
+                cancelled: 'bg-rose-500 text-rose-700',
               };
 
               const labelMap: Record<string, string> = {
@@ -219,12 +216,12 @@ export default async function DashboardPage() {
               return (
                 <div key={status} className="space-y-1.5">
                   <div className="flex justify-between text-xs font-medium">
-                    <span className="text-slate-300">{labelMap[status] || status}</span>
-                    <span className="text-slate-400 font-bold">
+                    <span className="text-slate-600 font-medium">{labelMap[status] || status}</span>
+                    <span className="text-slate-800 font-bold">
                       {count} ({percentage}%)
                     </span>
                   </div>
-                  <div className="w-full bg-slate-850 h-2 rounded-full overflow-hidden border border-slate-800/60">
+                  <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden border border-slate-200/40">
                     <div
                       className={cn('h-full rounded-full transition-all duration-500', statusColors[status]?.split(' ')[0])}
                       style={{ width: `${percentage}%` }}
@@ -239,8 +236,7 @@ export default async function DashboardPage() {
         {/* Navigation Shortcuts Grid */}
         <div className="lg:col-span-2 space-y-6">
           <div>
-            <h2 className="text-lg font-bold text-white">Quick Shortcuts</h2>
-            <p className="text-xs text-slate-500 mt-1">Access operational control panels directly.</p>
+            <h2 className="text-lg font-bold text-slate-850 font-heading">Quick Shortcuts</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -251,15 +247,20 @@ export default async function DashboardPage() {
 
               const Icon = shortcut.icon;
               return (
-                <Link key={shortcut.title} href={shortcut.href}>
-                  <div className="h-full bg-slate-900/20 hover:bg-slate-900/40 border border-slate-800/80 hover:border-slate-700/80 p-5 rounded-2xl backdrop-blur-md transition-all duration-150 group flex items-start gap-4 hover:scale-[1.005]">
-                    <div className="p-2.5 rounded-xl bg-slate-800 border border-slate-700/60 text-slate-300 group-hover:text-indigo-400 group-hover:border-indigo-500/20 group-hover:bg-indigo-500/5 transition-colors">
+                <Link
+                  key={shortcut.title}
+                  href={shortcut.href}
+                  aria-label={`Open ${shortcut.title}`}
+                  className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+                >
+                  <div className="h-full bg-slate-50/50 hover:bg-slate-50/80 border border-slate-200/60 hover:border-slate-350 p-5 rounded-2xl transition-colors duration-200 flex items-start gap-4 hover:shadow-sm">
+                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200/50 group-hover:bg-indigo-50/50 transition-all duration-300">
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="flex-1 space-y-1">
-                      <h3 className="font-bold text-sm text-slate-200 group-hover:text-white transition-colors flex items-center justify-between">
+                      <h3 className="font-bold text-sm text-slate-700 group-hover:text-slate-900 transition-colors flex items-center justify-between font-heading">
                         <span>{shortcut.title}</span>
-                        <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all duration-200 text-indigo-400" />
+                        <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-hover:translate-x-0.5 transition-all duration-200 text-indigo-650 animate-in fade-in" />
                       </h3>
                       <p className="text-xs text-slate-500 leading-relaxed">{shortcut.description}</p>
                     </div>

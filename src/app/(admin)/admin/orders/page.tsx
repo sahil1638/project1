@@ -65,7 +65,7 @@ export default async function AdminOrdersPage() {
   }
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full">
       <OrdersClient initialOrders={orders || []} userRole={profile.user_type} />
     </div>
   );

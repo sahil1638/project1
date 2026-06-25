@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { z } from 'zod';
 
 const statusSchema = z.enum(['draft', 'placed', 'processing', 'dispatched', 'delivered', 'cancelled']);
@@ -42,10 +43,11 @@ async function verifyInternalUser() {
  */
 export async function approveOrderAction(orderId: string, note?: string) {
   try {
-    const { supabase, user } = await verifyInternalUser();
+    const { user } = await verifyInternalUser();
+    const adminClient = createAdminClient();
 
     // 1. Fetch current order status
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await adminClient
       .from('orders')
       .select('status, customer_id, order_type')
       .eq('id', orderId)
@@ -60,7 +62,7 @@ export async function approveOrderAction(orderId: string, note?: string) {
     }
 
     // 2. Insert manual status history record with custom note (to preempt trigger)
-    const { error: historyError } = await supabase
+    const { error: historyError } = await adminClient
       .from('order_status_history')
       .insert({
         order_id: orderId,
@@ -74,7 +76,7 @@ export async function approveOrderAction(orderId: string, note?: string) {
     }
 
     // 3. Update order status
-    const { error: updateError } = await supabase
+    const { error: updateError } = await adminClient
       .from('orders')
       .update({ status: 'placed', updated_at: new Date().toISOString() })
       .eq('id', orderId);
@@ -84,7 +86,7 @@ export async function approveOrderAction(orderId: string, note?: string) {
     }
 
     // 4. Send customer notification
-    await supabase
+    const { error: notificationError } = await adminClient
       .from('notifications')
       .insert({
         user_id: order.customer_id,
@@ -94,7 +96,12 @@ export async function approveOrderAction(orderId: string, note?: string) {
         reference_id: orderId,
       });
 
+    if (notificationError) {
+      return { success: false, error: notificationError.message };
+    }
+
     revalidatePath('/admin/orders');
+    revalidatePath('/admin/orders/' + orderId);
     revalidatePath('/customer/orders');
     return { success: true };
   } catch (err: any) {
@@ -107,11 +114,12 @@ export async function approveOrderAction(orderId: string, note?: string) {
  */
 export async function updateOrderStatusAction(orderId: string, status: string, note?: string) {
   try {
-    const { supabase, user } = await verifyInternalUser();
+    const { user } = await verifyInternalUser();
+    const adminClient = createAdminClient();
     const validatedStatus = statusSchema.parse(status);
 
     // 1. Fetch current order
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await adminClient
       .from('orders')
       .select('status, customer_id, order_type')
       .eq('id', orderId)
@@ -130,7 +138,7 @@ export async function updateOrderStatusAction(orderId: string, status: string, n
     }
 
     // 2. Insert history record with custom note (preempting trigger)
-    const { error: historyError } = await supabase
+    const { error: historyError } = await adminClient
       .from('order_status_history')
       .insert({
         order_id: orderId,
@@ -144,7 +152,7 @@ export async function updateOrderStatusAction(orderId: string, status: string, n
     }
 
     // 3. Update order status
-    const { error: updateError } = await supabase
+    const { error: updateError } = await adminClient
       .from('orders')
       .update({ status: validatedStatus, updated_at: new Date().toISOString() })
       .eq('id', orderId);
@@ -160,7 +168,7 @@ export async function updateOrderStatusAction(orderId: string, status: string, n
       delivered: 'Delivered (Completed)',
     };
 
-    await supabase
+    const { error: notificationError } = await adminClient
       .from('notifications')
       .insert({
         user_id: order.customer_id,
@@ -170,7 +178,12 @@ export async function updateOrderStatusAction(orderId: string, status: string, n
         reference_id: orderId,
       });
 
+    if (notificationError) {
+      return { success: false, error: notificationError.message };
+    }
+
     revalidatePath('/admin/orders');
+    revalidatePath('/admin/orders/' + orderId);
     revalidatePath('/customer/orders');
     return { success: true };
   } catch (err: any) {
@@ -183,7 +196,8 @@ export async function updateOrderStatusAction(orderId: string, status: string, n
  */
 export async function cancelOrderAction(orderId: string, note: string) {
   try {
-    const { supabase, user, profile } = await verifyInternalUser();
+    const { user, profile } = await verifyInternalUser();
+    const adminClient = createAdminClient();
 
     if (profile.user_type !== 'admin') {
       return { success: false, error: 'Forbidden: Only admins can cancel orders.' };
@@ -194,7 +208,7 @@ export async function cancelOrderAction(orderId: string, note: string) {
     }
 
     // 1. Fetch current order
-    const { data: order, error: orderError } = await supabase
+    const { data: order, error: orderError } = await adminClient
       .from('orders')
       .select('status, customer_id')
       .eq('id', orderId)
@@ -209,7 +223,7 @@ export async function cancelOrderAction(orderId: string, note: string) {
     }
 
     // 2. Insert history record with cancellation reason (preempting trigger)
-    const { error: historyError } = await supabase
+    const { error: historyError } = await adminClient
       .from('order_status_history')
       .insert({
         order_id: orderId,
@@ -223,7 +237,7 @@ export async function cancelOrderAction(orderId: string, note: string) {
     }
 
     // 3. Update order status to 'cancelled'
-    const { error: updateError } = await supabase
+    const { error: updateError } = await adminClient
       .from('orders')
       .update({ status: 'cancelled', updated_at: new Date().toISOString() })
       .eq('id', orderId);
@@ -233,7 +247,7 @@ export async function cancelOrderAction(orderId: string, note: string) {
     }
 
     // 4. Send customer notification
-    await supabase
+    const { error: notificationError } = await adminClient
       .from('notifications')
       .insert({
         user_id: order.customer_id,
@@ -243,7 +257,12 @@ export async function cancelOrderAction(orderId: string, note: string) {
         reference_id: orderId,
       });
 
+    if (notificationError) {
+      return { success: false, error: notificationError.message };
+    }
+
     revalidatePath('/admin/orders');
+    revalidatePath('/admin/orders/' + orderId);
     revalidatePath('/customer/orders');
     return { success: true };
   } catch (err: any) {

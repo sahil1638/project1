@@ -5,6 +5,9 @@ import { CartClient } from '@/app/(customer)/customer/cart/CartClient';
 export const metadata = {
   title: 'Shopping Cart | Label B2B',
   description: 'Manage cart items and checkout label orders.',
+  alternates: {
+    canonical: '/customer/cart',
+  },
 };
 
 export default async function CustomerCartPage() {
@@ -36,7 +39,7 @@ export default async function CustomerCartPage() {
   }
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-5xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full">
       <CartClient initialCartItems={cartItems || []} />
     </div>
   );

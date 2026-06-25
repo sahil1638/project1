@@ -4,6 +4,9 @@ import { CustomerProductsClient } from '@/app/(customer)/customer/products/Custo
 export const metadata = {
   title: 'Label Catalog | Label B2B',
   description: 'Browse available label dimensions and specifications.',
+  alternates: {
+    canonical: '/customer/products',
+  },
 };
 
 export default async function CustomerProductsPage() {
@@ -28,7 +31,7 @@ export default async function CustomerProductsPage() {
   }
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 w-full space-y-6">
       <CustomerProductsClient initialProducts={products || []} />
     </div>
   );

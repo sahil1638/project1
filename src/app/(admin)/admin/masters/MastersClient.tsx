@@ -6,20 +6,21 @@ import {
   Plus,
   Edit2,
   Search,
-  CheckCircle2,
   AlertCircle,
   Power,
-  Layers,
   Palette,
-  Maximize2,
-  Minimize2,
-  Hash,
   Loader2,
-} from 'lucide-react';
+  Trash2,
+  RulerHorizontal,
+  Grid2x2,
+  WindingGauge,
+  CylinderRoll,
+} from '@/components/icons';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast-provider';
 import {
   Table,
   TableBody,
@@ -31,7 +32,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -41,11 +41,13 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui/tabs';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 
 import {
   createMasterAction,
   updateMasterAction,
   toggleMasterActiveAction,
+  deleteMasterAction,
 } from '@/features/masters/actions';
 
 interface MasterRecord {
@@ -93,7 +95,11 @@ export function MastersClient({
   const [heightInput, setHeightInput] = useState('');
   const [unitInput, setUnitInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const toast = useToast();
+
+  // Custom confirmation dialog state
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<MasterRecord | null>(null);
 
   // Determine current active list
   const getActiveList = () => {
@@ -171,7 +177,7 @@ export function MastersClient({
     startTransition(async () => {
       const res = await toggleMasterActiveAction(activeTab, item.id, !item.is_active);
       if (res.success) {
-        showTemporarySuccess(`Successfully ${item.is_active ? 'disabled' : 'enabled'} parameter.`);
+        toast.success(`Successfully ${item.is_active ? 'disabled' : 'enabled'} parameter.`, 'Parameter Updated');
         router.refresh();
       } else {
         setErrorMsg(res.error || 'Failed to update parameter status.');
@@ -179,9 +185,34 @@ export function MastersClient({
     });
   };
 
-  const showTemporarySuccess = (message: string) => {
-    setSuccessMsg(message);
-    setTimeout(() => setSuccessMsg(null), 3000);
+  const handleDeleteClick = (item: MasterRecord) => {
+    setItemToDelete(item);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!itemToDelete) return;
+    const item = itemToDelete;
+    setIsDeleteDialogOpen(false);
+
+    const spec = activeTab === 'paper_types' || activeTab === 'paper_colors'
+      ? (item.name || '')
+      : activeTab === 'core_sizes'
+      ? `${item.value} ${item.unit}`
+      : activeTab === 'label_sizes'
+      ? `${item.width}x${item.height} ${item.unit}`
+      : `${item.value} UPS`;
+
+    setErrorMsg(null);
+    startTransition(async () => {
+      const res = await deleteMasterAction(activeTab, item.id);
+      if (res.success) {
+        toast.success(`Successfully deleted parameter "${spec}".`, 'Parameter Deleted');
+        router.refresh();
+      } else {
+        setErrorMsg(res.error || 'Failed to delete parameter.');
+      }
+    });
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -229,7 +260,7 @@ export function MastersClient({
 
       if (res.success) {
         setIsDialogOpen(false);
-        showTemporarySuccess(`Parameter successfully ${dialogMode === 'create' ? 'created' : 'updated'}.`);
+        toast.success(`Parameter successfully ${dialogMode === 'create' ? 'created' : 'updated'}.`, 'Parameter Saved');
         router.refresh();
       } else {
         setErrorMsg(res.error || 'An error occurred while saving.');
@@ -240,36 +271,20 @@ export function MastersClient({
   return (
     <div className="space-y-6">
       {/* Header section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/40 border border-slate-800 p-6 rounded-2xl backdrop-blur-md">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-200 via-white to-teal-200">
-            Masters Parameters
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Configure baseline master metrics for label sizes, materials, cores, colors, and UPS settings.
-          </p>
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
         <Button
           onClick={openCreateDialog}
-          className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-md shadow-indigo-600/20 px-5 py-2.5 rounded-xl flex items-center gap-2 border border-indigo-500/30 transition-all duration-200 hover:scale-[1.02]"
+          className="bg-indigo-650 hover:bg-indigo-700 text-white font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] px-5 py-2.5 rounded-xl flex items-center gap-2 border border-indigo-100/10 transition-colors duration-200 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add {getTabTitle(activeTab)}</span>
         </Button>
       </div>
 
-      {/* Success Notification Bar */}
-      {successMsg && (
-        <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-xl text-sm animate-in fade-in slide-in-from-top-2 duration-300">
-          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
       {/* Main card */}
-      <div className="bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-md overflow-hidden">
+      <div className="soft-card overflow-hidden">
         {/* Navigation Tabs */}
-        <div className="border-b border-slate-800 px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="border-b border-slate-100 px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
           <Tabs
             value={activeTab}
             onValueChange={(val) => {
@@ -279,40 +294,40 @@ export function MastersClient({
             }}
             className="w-full md:w-auto"
           >
-            <TabsList className="bg-slate-950/80 border border-slate-800 p-1 rounded-xl">
+            <TabsList className="bg-slate-100 border border-slate-200/60 p-1 rounded-xl">
               <TabsTrigger
                 value="paper_types"
-                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all duration-200"
+                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-slate-800 data-[state=active]:shadow-sm text-slate-500 transition-all duration-200"
               >
-                <Layers className="w-3.5 h-3.5" />
+                <CylinderRoll className="w-3.5 h-3.5" />
                 <span>Paper Types</span>
               </TabsTrigger>
               <TabsTrigger
                 value="paper_colors"
-                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all duration-200"
+                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-slate-800 data-[state=active]:shadow-sm text-slate-500 transition-all duration-200"
               >
                 <Palette className="w-3.5 h-3.5" />
                 <span>Paper Colors</span>
               </TabsTrigger>
               <TabsTrigger
                 value="core_sizes"
-                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all duration-200"
+                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-slate-800 data-[state=active]:shadow-sm text-slate-500 transition-all duration-200"
               >
-                <Minimize2 className="w-3.5 h-3.5" />
+                <WindingGauge className="w-3.5 h-3.5" />
                 <span>Core Sizes</span>
               </TabsTrigger>
               <TabsTrigger
                 value="label_sizes"
-                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all duration-200"
+                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-slate-800 data-[state=active]:shadow-sm text-slate-500 transition-all duration-200"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                <RulerHorizontal className="w-3.5 h-3.5" />
                 <span>Label Sizes</span>
               </TabsTrigger>
               <TabsTrigger
                 value="ups_masters"
-                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-all duration-200"
+                className="rounded-lg text-xs font-semibold px-4 py-2 flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-slate-800 data-[state=active]:shadow-sm text-slate-500 transition-all duration-200"
               >
-                <Hash className="w-3.5 h-3.5" />
+                <Grid2x2 className="w-3.5 h-3.5" />
                 <span>UPS Masters</span>
               </TabsTrigger>
             </TabsList>
@@ -320,13 +335,13 @@ export function MastersClient({
 
           {/* Search bar */}
           <div className="relative w-full md:w-72">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input
               type="text"
               placeholder={`Search ${getTabTitle(activeTab).toLowerCase()}s...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-slate-950/60 border-slate-800 text-slate-100 placeholder:text-slate-500 rounded-xl focus-visible:ring-indigo-600/50"
+              className="pl-10 h-11 bg-white border-slate-200 text-slate-855 placeholder:text-slate-400 rounded-xl focus-visible:ring-indigo-650/30"
             />
           </div>
         </div>
@@ -334,29 +349,29 @@ export function MastersClient({
         {/* Parameter List Table */}
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader className="bg-slate-950/40 border-b border-slate-800">
-              <TableRow className="border-slate-800 hover:bg-slate-950/10">
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">
+            <TableHeader className="bg-slate-50/70 border-b border-slate-200/85">
+              <TableRow className="border-slate-200 hover:bg-slate-50/10">
+                <TableHead className="text-slate-650 font-bold px-6 py-4">
                   {activeTab === 'core_sizes' || activeTab === 'label_sizes' || activeTab === 'ups_masters'
                     ? 'Specification'
                     : 'Parameter Name'}
                 </TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Status</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Created Date</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4 text-right">Actions</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Status</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Created Date</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredList.length === 0 ? (
-                <TableRow className="border-slate-800 hover:bg-transparent">
-                  <TableCell colSpan={4} className="text-center py-12 text-slate-500 text-sm">
+                <TableRow className="border-slate-100 hover:bg-transparent">
+                  <TableCell colSpan={4} className="text-center py-12 text-slate-400 text-sm">
                     No parameter masters found matching your search.
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredList.map((item) => (
-                  <TableRow key={item.id} className="border-slate-800 hover:bg-slate-900/20 group transition-colors duration-150">
-                    <TableCell className="px-6 py-4 font-medium text-slate-200">
+                  <TableRow key={item.id} className="border-slate-100 hover:bg-slate-50/60 group transition-colors duration-150">
+                    <TableCell className="px-6 py-4 font-semibold text-slate-800 font-heading">
                       {activeTab === 'paper_types' || activeTab === 'paper_colors' ? (
                         item.name
                       ) : activeTab === 'core_sizes' ? (
@@ -369,18 +384,18 @@ export function MastersClient({
                     </TableCell>
                     <TableCell className="px-6 py-4">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
                           item.is_active
-                            ? 'bg-teal-500/10 text-teal-400 border border-teal-500/20'
-                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                            ? 'bg-teal-50 text-teal-700 border border-teal-100'
+                            : 'bg-rose-50 text-rose-700 border border-rose-100'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${item.is_active ? 'bg-teal-400' : 'bg-rose-400'}`} />
+                        <span className={`w-1.5 h-1.5 rounded-full ${item.is_active ? 'bg-teal-500' : 'bg-rose-500'}`} />
                         {item.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </TableCell>
-                    <TableCell className="px-6 py-4 text-slate-400 text-xs">
-                      {new Date(item.created_at).toLocaleDateString(undefined, {
+                    <TableCell className="px-6 py-4 text-slate-500 text-xs font-medium">
+                      {new Date(item.created_at).toLocaleDateString('en-IN', {
                         year: 'numeric',
                         month: 'short',
                         day: 'numeric',
@@ -392,7 +407,8 @@ export function MastersClient({
                           variant="ghost"
                           size="icon"
                           onClick={() => openEditDialog(item)}
-                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors duration-150"
+                          className="h-8 w-8 rounded-lg text-slate-405 hover:text-slate-800 hover:bg-slate-100 transition-colors duration-150 cursor-pointer"
+                          data-tooltip="Edit"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </Button>
@@ -400,14 +416,23 @@ export function MastersClient({
                           variant="ghost"
                           size="icon"
                           onClick={() => handleToggleActive(item)}
-                          className={`h-8 w-8 rounded-lg transition-colors duration-150 ${
+                          className={`h-8 w-8 rounded-lg transition-colors duration-150 cursor-pointer ${
                             item.is_active
-                              ? 'text-rose-400 hover:text-white hover:bg-rose-500/20'
-                              : 'text-teal-400 hover:text-white hover:bg-teal-500/20'
+                              ? 'text-rose-600 hover:text-rose-750 hover:bg-rose-50'
+                              : 'text-teal-600 hover:text-teal-750 hover:bg-teal-50'
                           }`}
-                          title={item.is_active ? 'Deactivate parameter' : 'Activate parameter'}
+                          data-tooltip={item.is_active ? 'Deactivate' : 'Activate'}
                         >
                           <Power className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteClick(item)}
+                          className="h-8 w-8 rounded-lg text-rose-600 hover:text-rose-750 hover:bg-rose-50 cursor-pointer"
+                          data-tooltip="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </Button>
                       </div>
                     </TableCell>
@@ -421,20 +446,17 @@ export function MastersClient({
 
       {/* CRUD Dialog Modal */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="bg-slate-900 border border-slate-800 text-slate-100 max-w-md rounded-2xl p-6 shadow-2xl">
+        <DialogContent className="bg-white border border-slate-200 text-slate-800 max-w-md rounded-2xl p-6 shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-white">
+            <DialogTitle className="text-lg font-bold text-slate-850 font-heading">
               {dialogMode === 'create' ? 'Add New' : 'Edit'} {getTabTitle(activeTab)}
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-400">
-              Input specifications below. Parameter values must be unique.
-            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleFormSubmit} className="space-y-4 py-4">
             {errorMsg && (
-              <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 text-rose-400 p-3 rounded-xl text-xs">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <div className="flex items-center gap-2 bg-rose-50 border border-rose-100 text-rose-600 p-3 rounded-xl text-xs">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-500" />
                 <span>{errorMsg}</span>
               </div>
             )}
@@ -442,7 +464,7 @@ export function MastersClient({
             {/* Render form fields based on active tab */}
             {(activeTab === 'paper_types' || activeTab === 'paper_colors') && (
               <div className="space-y-2">
-                <Label htmlFor="param-name" className="text-xs font-semibold text-slate-300">
+                <Label htmlFor="param-name" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Name
                 </Label>
                 <Input
@@ -451,7 +473,7 @@ export function MastersClient({
                   placeholder="e.g. Chromo, White, Direct Thermal"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                  className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                   required
                 />
               </div>
@@ -460,7 +482,7 @@ export function MastersClient({
             {activeTab === 'core_sizes' && (
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="core-value" className="text-xs font-semibold text-slate-300">
+                  <Label htmlFor="core-value" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                     Value
                   </Label>
                   <Input
@@ -470,12 +492,12 @@ export function MastersClient({
                     placeholder="e.g. 1, 3"
                     value={valueInput}
                     onChange={(e) => setValueInput(e.target.value)}
-                    className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                    className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                     required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="core-unit" className="text-xs font-semibold text-slate-300">
+                  <Label htmlFor="core-unit" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                     Unit
                   </Label>
                   <Input
@@ -484,7 +506,7 @@ export function MastersClient({
                     placeholder="e.g. inch"
                     value={unitInput}
                     onChange={(e) => setUnitInput(e.target.value)}
-                    className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                    className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                     required
                   />
                 </div>
@@ -495,7 +517,7 @@ export function MastersClient({
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="label-width" className="text-xs font-semibold text-slate-300">
+                    <Label htmlFor="label-width" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                       Width
                     </Label>
                     <Input
@@ -505,12 +527,12 @@ export function MastersClient({
                       placeholder="Width (e.g. 100)"
                       value={widthInput}
                       onChange={(e) => setWidthInput(e.target.value)}
-                      className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                      className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                       required
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="label-height" className="text-xs font-semibold text-slate-300">
+                    <Label htmlFor="label-height" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                       Height
                     </Label>
                     <Input
@@ -520,13 +542,13 @@ export function MastersClient({
                       placeholder="Height (e.g. 150)"
                       value={heightInput}
                       onChange={(e) => setHeightInput(e.target.value)}
-                      className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                      className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                       required
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="label-unit" className="text-xs font-semibold text-slate-300">
+                  <Label htmlFor="label-unit" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                     Unit
                   </Label>
                   <Input
@@ -535,7 +557,7 @@ export function MastersClient({
                     placeholder="e.g. mm"
                     value={unitInput}
                     onChange={(e) => setUnitInput(e.target.value)}
-                    className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                    className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                     required
                   />
                 </div>
@@ -544,7 +566,7 @@ export function MastersClient({
 
             {activeTab === 'ups_masters' && (
               <div className="space-y-2">
-                <Label htmlFor="ups-value" className="text-xs font-semibold text-slate-300">
+                <Label htmlFor="ups-value" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   UPS Value
                 </Label>
                 <Input
@@ -553,25 +575,25 @@ export function MastersClient({
                   placeholder="e.g. 1, 2, 4"
                   value={valueInput}
                   onChange={(e) => setValueInput(e.target.value)}
-                  className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50"
+                  className="bg-slate-50/50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11"
                   required
                 />
               </div>
             )}
 
-            <DialogFooter className="pt-4 border-t border-slate-800">
+            <DialogFooter className="pt-4 border-t border-slate-100 gap-2 sm:gap-0">
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setIsDialogOpen(false)}
-                className="rounded-xl border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800"
+                className="rounded-xl border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={isPending}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-medium shadow-md shadow-indigo-600/10 min-w-28 flex items-center justify-center gap-2"
+                className="bg-indigo-650 hover:bg-indigo-700 text-white rounded-xl font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] min-w-28 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isPending ? (
                   <>
@@ -579,13 +601,35 @@ export function MastersClient({
                     <span>Saving...</span>
                   </>
                 ) : (
-                  <span>Save Parameter</span>
+                  <span>Save</span>
                 )}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmationDialog
+        open={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+        title="Delete Parameter"
+        description={`Are you sure you want to permanently delete "${
+          itemToDelete
+            ? activeTab === 'paper_types' || activeTab === 'paper_colors'
+              ? (itemToDelete.name || '')
+              : activeTab === 'core_sizes'
+              ? `${itemToDelete.value} ${itemToDelete.unit}`
+              : activeTab === 'label_sizes'
+              ? `${itemToDelete.width}x${itemToDelete.height} ${itemToDelete.unit}`
+              : `${itemToDelete.value} UPS`
+            : ''
+        }"?`}
+        confirmText="Delete"
+        cancelText="Keep"
+        onConfirm={handleConfirmDelete}
+        variant="danger"
+        isPending={isPending}
+      />
     </div>
   );
 }

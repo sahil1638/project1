@@ -64,7 +64,7 @@ export async function getInternalUsersAction() {
  */
 export async function createUserAction(payload: any) {
   try {
-    const { currentAdminId } = await verifyAdminUser();
+    await verifyAdminUser();
     const validated = userCreateSchema.parse(payload);
 
     const adminClient = createAdminClient();
@@ -113,7 +113,7 @@ export async function createUserAction(payload: any) {
  */
 export async function updateUserAction(id: string, payload: any) {
   try {
-    const { currentAdminId } = await verifyAdminUser();
+    await verifyAdminUser();
     const validated = userUpdateSchema.parse(payload);
 
     const adminClient = createAdminClient();

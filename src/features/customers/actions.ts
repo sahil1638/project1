@@ -8,7 +8,7 @@ import { z } from 'zod';
 // India GSTIN regular expression
 const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
-export const manualCustomerSchema = z.object({
+const manualCustomerSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   email: z.string().email('Invalid email address'),
   mobile_number: z.string().min(10, 'Mobile number must be at least 10 digits'),
@@ -17,6 +17,7 @@ export const manualCustomerSchema = z.object({
     .string()
     .toUpperCase()
     .regex(gstRegex, 'Invalid Indian GSTIN format (e.g. 22AAAAA1111A1Z1)'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
 /**
@@ -55,21 +56,28 @@ async function verifyInternalUser() {
  */
 export async function approveCustomerAction(customerId: string) {
   try {
-    const { supabase } = await verifyInternalUser();
+    await verifyInternalUser();
+    const adminClient = createAdminClient();
 
     // 1. Move status to 'approved'
-    const { error: updateError } = await supabase
+    const { data: updatedCustomer, error: updateError } = await adminClient
       .from('profiles')
       .update({ status: 'approved' })
       .eq('id', customerId)
-      .eq('user_type', 'customer');
+      .eq('user_type', 'customer')
+      .select('id')
+      .single();
 
     if (updateError) {
       return { success: false, error: updateError.message };
     }
 
+    if (!updatedCustomer) {
+      return { success: false, error: 'Customer profile was not found.' };
+    }
+
     // 2. Insert notification for the customer
-    await supabase
+    const { error: notificationError } = await adminClient
       .from('notifications')
       .insert({
         user_id: customerId,
@@ -77,6 +85,10 @@ export async function approveCustomerAction(customerId: string) {
         title: 'Account Approved!',
         message: 'Your B2B customer account has been approved by the administrators. You can now browse our catalog and place orders.',
       });
+
+    if (notificationError) {
+      return { success: false, error: notificationError.message };
+    }
 
     revalidatePath('/admin/customers');
     return { success: true };
@@ -90,23 +102,30 @@ export async function approveCustomerAction(customerId: string) {
  */
 export async function disableCustomerAction(customerId: string, isEnabled: boolean) {
   try {
-    const { supabase } = await verifyInternalUser();
+    await verifyInternalUser();
+    const adminClient = createAdminClient();
     const newStatus = isEnabled ? 'approved' : 'disabled';
 
-    const { error: updateError } = await supabase
+    const { data: updatedCustomer, error: updateError } = await adminClient
       .from('profiles')
       .update({ status: newStatus })
       .eq('id', customerId)
-      .eq('user_type', 'customer');
+      .eq('user_type', 'customer')
+      .select('id')
+      .single();
 
     if (updateError) {
       return { success: false, error: updateError.message };
     }
 
+    if (!updatedCustomer) {
+      return { success: false, error: 'Customer profile was not found.' };
+    }
+
     // If disabled, sign user out by updating their auth record if necessary, or let middleware block them.
     // Let's add a notification if re-enabled.
     if (isEnabled) {
-      await supabase
+      const { error: notificationError } = await adminClient
         .from('notifications')
         .insert({
           user_id: customerId,
@@ -114,6 +133,10 @@ export async function disableCustomerAction(customerId: string, isEnabled: boole
           title: 'Account Reactivated',
           message: 'Your B2B account has been reactivated. You can resume placing orders.',
         });
+
+      if (notificationError) {
+        return { success: false, error: notificationError.message };
+      }
     }
 
     revalidatePath('/admin/customers');
@@ -133,11 +156,10 @@ export async function createCustomerManuallyAction(payload: any) {
 
     // Create user in Supabase auth via admin client (Service Role required)
     const adminClient = createAdminClient();
-    const tempPassword = Math.random().toString(36).slice(-12);
 
     const { data: authData, error: createAuthError } = await adminClient.auth.admin.createUser({
       email: validated.email,
-      password: tempPassword,
+      password: validated.password,
       email_confirm: true,
       user_metadata: { name: validated.name },
     });
@@ -178,7 +200,7 @@ export async function createCustomerManuallyAction(payload: any) {
         user_id: newUserId,
         type: 'profile_approved',
         title: 'Welcome to B2B Ordering!',
-        message: 'Your account has been manually created and approved. Please check your email or contact support to configure your password.',
+        message: 'Your account has been manually created and approved. You can now sign in using your email and the password assigned by the administrator.',
       });
 
     revalidatePath('/admin/customers');

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { X, CheckCircle2, AlertCircle, AlertTriangle, Info } from 'lucide-react';
+import { X, CheckCircle2, AlertCircle, AlertTriangle, Info } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -17,17 +17,17 @@ export interface ToastProps {
 
 export function Toast({ id, type = 'info', title, message, onClose }: ToastProps) {
   const icons = {
-    success: <CheckCircle2 className="w-5 h-5 text-emerald-400" />,
-    error: <AlertCircle className="w-5 h-5 text-rose-400" />,
-    warning: <AlertTriangle className="w-5 h-5 text-amber-400" />,
-    info: <Info className="w-5 h-5 text-sky-400" />,
+    success: <CheckCircle2 className="w-5 h-5 text-emerald-500" />,
+    error: <AlertCircle className="w-5 h-5 text-rose-500" />,
+    warning: <AlertTriangle className="w-5 h-5 text-amber-500" />,
+    info: <Info className="w-5 h-5 text-sky-500" />,
   };
 
   const borders = {
-    success: 'border-emerald-500/20 bg-emerald-500/5 shadow-emerald-500/5',
-    error: 'border-rose-500/20 bg-rose-500/5 shadow-rose-500/5',
-    warning: 'border-amber-500/20 bg-amber-500/5 shadow-amber-500/5',
-    info: 'border-sky-500/20 bg-sky-500/5 shadow-sky-500/5',
+    success: 'border-emerald-200/60 bg-emerald-50/90 shadow-emerald-500/5',
+    error: 'border-rose-200/60 bg-rose-50/90 shadow-rose-500/5',
+    warning: 'border-amber-200/60 bg-amber-50/90 shadow-amber-500/5',
+    info: 'border-sky-200/60 bg-sky-50/90 shadow-sky-500/5',
   };
 
   return (
@@ -39,13 +39,14 @@ export function Toast({ id, type = 'info', title, message, onClose }: ToastProps
     >
       <div className="flex-shrink-0 mt-0.5">{icons[type]}</div>
       <div className="flex-1 space-y-1">
-        {title && <h3 className="font-semibold text-sm text-slate-100">{title}</h3>}
-        <p className="text-xs text-slate-300 leading-relaxed">{message}</p>
+        {title && <h3 className="font-semibold text-sm text-slate-850">{title}</h3>}
+        <p className="text-xs text-slate-600 leading-relaxed">{message}</p>
       </div>
       <button
         onClick={() => onClose(id)}
-        className="flex-shrink-0 self-start p-1 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800/40 transition-colors"
+        className="flex-shrink-0 self-start p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 transition-colors"
         aria-label="Close notification"
+        data-tooltip="Close"
       >
         <X className="w-4 h-4" />
       </button>

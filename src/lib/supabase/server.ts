@@ -16,7 +16,7 @@ export async function createClient() {
           cookiesToSet.forEach(({ name, value, options }) => {
             cookieStore.set(name, value, options);
           });
-        } catch (error) {
+        } catch {
           // The `setAll` method can be called from Server Components
           // which cannot set cookies. This catch block prevents the app
           // from crashing, relying on the middleware to refresh/set tokens.

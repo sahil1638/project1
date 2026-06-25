@@ -4,16 +4,16 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Search,
-  CheckCircle2,
-  AlertCircle,
   Loader2,
   Layers,
   ArrowRightLeft,
-} from 'lucide-react';
+  Package,
+} from '@/components/icons';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast-provider';
 import {
   Table,
   TableBody,
@@ -25,11 +25,11 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Pagination, usePagination } from '@/components/ui/pagination';
 
 import { updateStockAction } from '@/features/products/actions';
 
@@ -72,8 +72,7 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
 
   // Form State
   const [rollCountInput, setRollCountInput] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const toast = useToast();
 
   // Filter stock lists
   const filteredStock = initialProductsStock.filter((item) => {
@@ -94,23 +93,28 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
       coreName.includes(search)
     );
   });
+  const {
+    currentPage,
+    pageSize,
+    paginatedItems: paginatedStock,
+    resetPage,
+    setPage,
+  } = usePagination(filteredStock);
 
   const openAdjustmentDialog = (product: ProductStockRecord) => {
     setSelectedProduct(product);
     setRollCountInput(product.stock?.roll_count.toString() || '0');
-    setErrorMsg(null);
     setIsDialogOpen(true);
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
 
     if (!selectedProduct) return;
 
     const count = parseInt(rollCountInput, 10);
     if (isNaN(count) || count < 0) {
-      setErrorMsg('Roll count must be a non-negative integer.');
+      toast.error('Roll count must be a non-negative integer.');
       return;
     }
 
@@ -118,17 +122,12 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
       const res = await updateStockAction(selectedProduct.id, count);
       if (res.success) {
         setIsDialogOpen(false);
-        showTemporarySuccess(`Successfully adjusted stock for ${selectedProduct.paper_types?.name}.`);
+        toast.success(`Successfully adjusted stock for ${selectedProduct.paper_types?.name}.`, 'Stock Adjusted');
         router.refresh();
       } else {
-        setErrorMsg(res.error || 'Failed to update stock quantity.');
+        toast.error(res.error || 'Failed to update stock quantity.');
       }
     });
-  };
-
-  const showTemporarySuccess = (message: string) => {
-    setSuccessMsg(message);
-    setTimeout(() => setSuccessMsg(null), 3000);
   };
 
   // Helper to format derived box count beautifully
@@ -151,45 +150,28 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/40 border border-slate-800 p-6 rounded-2xl backdrop-blur-md">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-200 via-white to-teal-200">
-            Stock Management
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Monitor rolls inventory, check auto-derived box counts, and adjust stock quantities.
-          </p>
-        </div>
-      </div>
-
-      {/* Success Banner */}
-      {successMsg && (
-        <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-xl text-sm animate-in fade-in slide-in-from-top-2 duration-300">
-          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
       {/* Stock list container */}
-      <div className="bg-slate-900/40 border border-slate-800 rounded-2xl backdrop-blur-md overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         {/* Table Filters/Search */}
-        <div className="border-b border-slate-800 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-slate-400">
-            <Layers className="w-5 h-5 text-teal-400" />
+        <div className="border-b border-slate-100 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-slate-600">
+            <Layers className="w-5 h-5 text-teal-650" />
             <span className="text-sm font-semibold">
               Total Products Logged: {initialProductsStock.length}
             </span>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input
               type="text"
               placeholder="Search by material, size..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 bg-slate-950/60 border-slate-800 text-slate-100 placeholder:text-slate-500 rounded-xl focus-visible:ring-indigo-600/50"
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                resetPage();
+              }}
+              className="pl-10 h-11 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 rounded-xl focus-visible:ring-indigo-650/30"
             />
           </div>
         </div>
@@ -197,77 +179,76 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
         {/* Stock table */}
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader className="bg-slate-950/40 border-b border-slate-800">
-              <TableRow className="border-slate-800 hover:bg-slate-950/10">
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Material</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Specifications</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Box Config</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Roll Count</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Box Count (Derived)</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4">Last Updated</TableHead>
-                <TableHead className="text-slate-400 font-semibold px-6 py-4 text-right">Actions</TableHead>
+            <TableHeader className="bg-slate-50/70 border-b border-slate-200/80">
+              <TableRow className="border-slate-200 hover:bg-slate-50/10">
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Material</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Specifications</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Box Config</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Roll Count</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Box Count (Derived)</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4">Last Updated</TableHead>
+                <TableHead className="text-slate-650 font-bold px-6 py-4 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredStock.length === 0 ? (
-                <TableRow className="border-slate-800 hover:bg-transparent">
-                  <TableCell colSpan={7} className="text-center py-12 text-slate-500 text-sm">
+                <TableRow className="border-slate-100">
+                  <TableCell colSpan={7} className="text-center py-12 text-slate-400 text-sm">
                     No matching stock items found.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredStock.map((item) => {
+                paginatedStock.map((item) => {
                   const rollCount = item.stock?.roll_count || 0;
                   const rollsPerBox = item.rolls_per_box;
 
                   return (
-                    <TableRow key={item.id} className="border-slate-800 hover:bg-slate-900/20 group transition-colors duration-150">
-                      <TableCell className="px-6 py-4 font-semibold text-slate-200">
+                    <TableRow key={item.id} className="border-slate-100 hover:bg-slate-50/50 transition-colors">
+                      <TableCell className="px-6 py-4 font-semibold text-slate-800">
                         <div>
                           {item.paper_types?.name}
-                          <span className="text-slate-400 text-xs font-normal ml-1.5">
+                          <span className="text-slate-500 text-xs font-normal ml-1.5">
                             ({item.paper_colors?.name})
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-slate-300 text-xs">
+                      <TableCell className="px-6 py-4 text-slate-600 text-xs">
                         <div className="space-y-0.5">
                           <p>{item.label_sizes ? `${item.label_sizes.width}x${item.label_sizes.height} ${item.label_sizes.unit}` : '—'} | {item.ups_masters?.value} UPS</p>
                           <p>{item.core_sizes ? `${item.core_sizes.value} ${item.core_sizes.unit}` : '—'} Core | Winding {item.winding_type}</p>
                         </div>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-slate-400 text-xs">
+                      <TableCell className="px-6 py-4 text-slate-500 text-xs">
                         {rollsPerBox.toLocaleString()} rolls / box
                       </TableCell>
-                      <TableCell className="px-6 py-4 font-bold text-slate-100">
+                      <TableCell className="px-6 py-4 font-bold text-slate-800">
                         {rollCount.toLocaleString()} rolls
                       </TableCell>
-                      <TableCell className="px-6 py-4 font-bold text-indigo-400">
+                      <TableCell className="px-6 py-4 font-bold text-indigo-650">
                         {formatBoxCount(rollCount, rollsPerBox)}
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-slate-400 text-xs">
+                      <TableCell className="px-6 py-4 text-slate-500 text-xs">
                         {item.stock ? (
                           <div className="space-y-0.5">
-                            <p>
-                              {new Date(item.stock.updated_at).toLocaleDateString(undefined, {
-                                year: 'numeric',
+                            <p className="font-medium text-slate-700">
+                              {new Date(item.stock.updated_at).toLocaleDateString('en-US', {
                                 month: 'short',
                                 day: 'numeric',
+                                year: 'numeric',
                               })}
                             </p>
-                            <p className="text-[10px] text-slate-500">
-                              By {item.stock.profiles?.name || 'System'}
+                            <p className="text-[10px] text-slate-400">
+                              by {item.stock.profiles?.name || 'System'}
                             </p>
                           </div>
                         ) : (
-                          'Not initialized'
+                          <span className="text-slate-400">Never</span>
                         )}
                       </TableCell>
                       <TableCell className="px-6 py-4 text-right">
                         <Button
-                          variant="ghost"
                           onClick={() => openAdjustmentDialog(item)}
-                          className="h-8 px-3 rounded-lg text-xs font-medium text-teal-400 hover:text-white hover:bg-teal-500/10 border border-teal-500/20 transition-all duration-150"
+                          className="h-8 px-3 rounded-lg text-xs font-semibold text-teal-650 bg-teal-50 border border-teal-100 hover:bg-teal-600 hover:text-white transition-all duration-150 cursor-pointer"
                         >
                           <ArrowRightLeft className="w-3.5 h-3.5 mr-1.5" />
                           <span>Adjust Stock</span>
@@ -280,80 +261,113 @@ export function StockClient({ initialProductsStock }: StockClientProps) {
             </TableBody>
           </Table>
         </div>
+        <Pagination
+          totalItems={filteredStock.length}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Adjust Stock Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="bg-slate-900 border border-slate-800 text-slate-100 max-w-md rounded-2xl p-6 shadow-2xl">
+        <DialogContent className="bg-white border border-slate-200 text-slate-800 max-w-md rounded-2xl p-6 shadow-2xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-white">
+            <DialogTitle className="text-lg font-bold text-slate-850 font-heading">
               Adjust Roll Inventory
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-400">
-              Update the current roll count for the label configuration below.
-            </DialogDescription>
           </DialogHeader>
 
           {selectedProduct && (
             <form onSubmit={handleFormSubmit} className="space-y-4 py-3">
-              {errorMsg && (
-                <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 text-rose-400 p-3 rounded-xl text-xs">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
               {/* Product specifications summary */}
-              <div className="bg-slate-950/60 border border-slate-800/80 p-4 rounded-xl space-y-1.5">
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Product Config</p>
-                <p className="text-sm font-semibold text-slate-200">
-                  {selectedProduct.paper_types?.name} ({selectedProduct.paper_colors?.name})
-                </p>
-                <p className="text-xs text-slate-400">
-                  {selectedProduct.label_sizes ? `${selectedProduct.label_sizes.width}x${selectedProduct.label_sizes.height} ${selectedProduct.label_sizes.unit}` : '—'} | {selectedProduct.core_sizes ? `${selectedProduct.core_sizes.value} ${selectedProduct.core_sizes.unit}` : '—'} Core
-                </p>
-                <p className="text-xs text-slate-500">
-                  Packaging: {selectedProduct.rolls_per_box} rolls / box
-                </p>
+              <div className="bg-slate-50/50 border border-slate-200/80 p-5 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                    {selectedProduct.paper_types?.name}
+                  </span>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200/80">
+                    {selectedProduct.paper_colors?.name}
+                  </span>
+                </div>
+
+                <h3 className="text-xl font-bold text-slate-850 font-heading">
+                  {selectedProduct.label_sizes
+                    ? `${selectedProduct.label_sizes.width} x ${selectedProduct.label_sizes.height} ${selectedProduct.label_sizes.unit}`
+                    : '—'}
+                </h3>
+
+                <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block uppercase tracking-wider text-[10px] font-bold">UPS Layout</span>
+                    <span className="font-semibold text-slate-700 mt-0.5 block">
+                      {selectedProduct.ups_masters?.value || '—'} UPS
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block uppercase tracking-wider text-[10px] font-bold">Core Size</span>
+                    <span className="font-semibold text-slate-700 mt-0.5 block">
+                      {selectedProduct.core_sizes ? `${selectedProduct.core_sizes.value} ${selectedProduct.core_sizes.unit}` : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block uppercase tracking-wider text-[10px] font-bold">Winding Direction</span>
+                    <span className="font-semibold text-slate-700 mt-0.5 block">
+                      WINDING {selectedProduct.winding_type.toUpperCase()}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block uppercase tracking-wider text-[10px] font-bold">Labels per Roll</span>
+                    <span className="font-semibold text-slate-700 mt-0.5 block">
+                      {selectedProduct.labels_per_roll.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-xs text-slate-600 border-t border-slate-100 pt-3">
+                  <Package className="w-4 h-4 text-teal-600" />
+                  <span>Packing: <strong className="font-semibold text-slate-700">{selectedProduct.rolls_per_box} rolls/box</strong></span>
+                </div>
               </div>
 
               {/* Input field */}
               <div className="space-y-2">
-                <Label htmlFor="roll-count" className="text-xs font-semibold text-slate-300">
+                <Label htmlFor="roll-count" className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   Current Roll Quantity
                 </Label>
                 <Input
                   id="roll-count"
                   type="number"
-                  placeholder="e.g. 50"
+                  placeholder="50"
+                  min="0"
                   value={rollCountInput}
                   onChange={(e) => setRollCountInput(e.target.value)}
-                  className="bg-slate-950 border-slate-800 text-slate-100 rounded-xl focus-visible:ring-indigo-600/50 text-lg font-bold"
+                  className="bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl focus-visible:ring-indigo-650/30 h-11 text-lg font-bold"
                   required
                 />
               </div>
 
               {/* Derived feedback */}
-              <div className="flex justify-between items-center text-xs text-slate-400 border-t border-slate-800/60 pt-3">
+              <div className="flex justify-between items-center text-xs text-slate-500 border-t border-slate-100 pt-3">
                 <span>Derived Box Count:</span>
-                <span className="font-bold text-indigo-400 text-sm">
+                <span className="font-bold text-indigo-655 text-sm">
                   {getDerivedBoxes()}
                 </span>
               </div>
 
-              <DialogFooter className="pt-4 border-t border-slate-800">
+              <DialogFooter className="pt-4 border-t border-slate-100 gap-2 sm:gap-0">
                 <Button
                   type="button"
                   variant="ghost"
                   onClick={() => setIsDialogOpen(false)}
-                  className="rounded-xl border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800"
+                  className="rounded-xl border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-medium shadow-md shadow-indigo-600/10 min-w-28 flex items-center justify-center gap-2"
+                  className="bg-indigo-650 hover:bg-indigo-700 text-white rounded-xl font-medium shadow-[0_4px_12px_rgba(79,70,229,0.1)] min-w-28 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isPending ? (
                     <>

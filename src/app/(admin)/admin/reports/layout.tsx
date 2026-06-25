@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FileSpreadsheet, Package, Users, BarChart3 } from 'lucide-react';
+import { Package, Users, PackageCheck } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 interface ReportsLayoutProps {
@@ -16,7 +16,7 @@ export default function ReportsLayout({ children }: ReportsLayoutProps) {
     {
       title: 'Orders Report',
       href: '/admin/reports/orders',
-      icon: FileSpreadsheet,
+      icon: PackageCheck,
     },
     {
       title: 'Products Catalog',
@@ -31,22 +31,9 @@ export default function ReportsLayout({ children }: ReportsLayoutProps) {
   ];
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/40 border border-slate-800 p-6 rounded-2xl backdrop-blur-md">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-200 via-white to-teal-200 flex items-center gap-2">
-            <BarChart3 className="w-6 h-6 text-indigo-400" />
-            <span>Operational Reports Center</span>
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Export system-wide analytics, filter custom periods, and stream high-volume CSV backups directly.
-          </p>
-        </div>
-      </div>
-
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full font-sans">
       {/* Tabs navigation */}
-      <div className="flex border-b border-slate-800 space-x-6 overflow-x-auto">
+      <div className="flex border-b border-slate-100 space-x-6 overflow-x-auto" role="tablist" aria-label="Report sections">
         {reportTabs.map((tab) => {
           const isActive = pathname === tab.href;
           const TabIcon = tab.icon;
@@ -55,11 +42,13 @@ export default function ReportsLayout({ children }: ReportsLayoutProps) {
             <Link
               key={tab.href}
               href={tab.href}
+              role="tab"
+              aria-selected={isActive}
               className={cn(
-                'pb-4 text-sm font-semibold tracking-wide border-b-2 px-1 transition-all duration-200 flex items-center gap-2 whitespace-nowrap',
+                'pb-4 text-sm font-semibold tracking-wide border-b-2 px-1 transition-colors duration-200 flex items-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 rounded-t-md',
                 isActive
-                  ? 'border-indigo-500 text-indigo-400 font-bold'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-indigo-600 text-indigo-600 font-bold'
+                  : 'border-transparent text-slate-400 hover:text-slate-800'
               )}
             >
               <TabIcon className="w-4 h-4" />

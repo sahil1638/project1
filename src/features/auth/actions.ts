@@ -2,10 +2,13 @@
 
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
+import { revalidatePath } from 'next/cache';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { rateLimit } from '@/lib/rate-limit';
 import { loginSchema, registerSchema, AuthState } from './types';
+import { z } from 'zod';
+import { env } from '@/lib/env';
 
 /**
  * Handles shared login for Admin, Salesperson, and Customer.
@@ -78,6 +81,8 @@ export async function loginAction(state: AuthState | undefined, formData: FormDa
     };
   }
 
+  revalidatePath('/', 'layout');
+
   if (profile.status === 'request') {
     redirect('/pending-approval');
   }
@@ -116,6 +121,7 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
     return {
       success: false,
       errors: validated.error.flatten().fieldErrors,
+      fields: { name, mobile_number, company_name, gst_number, email },
     };
   }
 
@@ -129,6 +135,7 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
       errors: {
         global: ['Too many registration attempts from this connection. Please try again later.'],
       },
+      fields: { name, mobile_number, company_name, gst_number, email },
     };
   }
 
@@ -150,6 +157,7 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
       errors: {
         global: [signUpError?.message || 'Failed to create user credentials.'],
       },
+      fields: { name, mobile_number, company_name, gst_number, email },
     };
   }
 
@@ -175,6 +183,7 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
       errors: {
         global: [profileError.message || 'Failed to initialize user profile.'],
       },
+      fields: { name, mobile_number, company_name, gst_number, email },
     };
   }
 
@@ -189,6 +198,7 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
       reference_id: authData.user.id,
     });
 
+  revalidatePath('/', 'layout');
   redirect('/pending-approval');
 }
 
@@ -198,5 +208,105 @@ export async function registerCustomerAction(state: AuthState | undefined, formD
 export async function logoutAction() {
   const supabase = await createServerClient();
   await supabase.auth.signOut();
+  revalidatePath('/', 'layout');
   redirect('/login');
+}
+
+/**
+ * Request password reset email action.
+ */
+export async function forgotPasswordAction(state: AuthState | undefined, formData: FormData): Promise<AuthState> {
+  const email = formData.get('email') as string;
+
+  if (!email || !z.string().email().safeParse(email).success) {
+    return {
+      success: false,
+      errors: { email: ['Please provide a valid business email address.'] },
+    };
+  }
+
+  // Rate limiting: 3 password reset attempts per 15 minutes per IP + Email
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+  const limitResult = await rateLimit(`forgot-password:${ip}:${email}`, 3, 900);
+  if (!limitResult.success) {
+    return {
+      success: false,
+      errors: {
+        global: ['Too many password reset requests. Please try again after 15 minutes.'],
+      },
+    };
+  }
+
+  const supabase = await createServerClient();
+  const origin = env.NEXT_PUBLIC_APP_URL;
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/reset-password`,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      errors: { global: [error.message] },
+    };
+  }
+
+  return {
+    success: true,
+    message: 'Reset password link has been sent to your email address.',
+  };
+}
+
+/**
+ * Reset password action.
+ */
+export async function resetPasswordAction(state: AuthState | undefined, formData: FormData): Promise<AuthState> {
+  const password = formData.get('password') as string;
+  const confirmPassword = formData.get('confirm_password') as string;
+
+  if (!password || password.length < 8) {
+    return {
+      success: false,
+      errors: { password: ['Password must be at least 8 characters long.'] },
+    };
+  }
+
+  if (password !== confirmPassword) {
+    return {
+      success: false,
+      errors: { password: ['Passwords do not match.'] },
+    };
+  }
+
+  // Rate limiting: 5 password reset attempts per 15 minutes per IP
+  const headerList = await headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+  const limitResult = await rateLimit(`reset-password:${ip}`, 5, 900);
+  if (!limitResult.success) {
+    return {
+      success: false,
+      errors: {
+        global: ['Too many attempts to reset password. Please try again later.'],
+      },
+    };
+  }
+
+  const supabase = await createServerClient();
+  const { error } = await supabase.auth.updateUser({
+    password: password,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      errors: { global: [error.message] },
+    };
+  }
+
+  revalidatePath('/', 'layout');
+  return {
+    success: true,
+    message: 'Password reset successfully. Redirecting you to sign in…',
+  };
 }

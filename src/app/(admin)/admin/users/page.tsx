@@ -32,7 +32,7 @@ export default async function UsersPage() {
   const users = res.success ? (res.data || []) : [];
 
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="flex-1 p-6 md:p-8 space-y-6 w-full">
       <UsersClient initialUsers={users} currentUserId={user.id} />
     </div>
   );

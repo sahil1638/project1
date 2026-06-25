@@ -28,16 +28,27 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
     redirect('/login');
   }
 
+  const { data: notifications } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('is_read', false)
+    .or(`user_id.is.null,user_id.eq.${user.id}`)
+    .order('created_at', { ascending: false });
+
   return (
-    <div className="flex bg-slate-950 min-h-screen text-slate-100 font-sans">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <SidebarNav
         userRole={profile.user_type}
         userName={profile.name}
         userEmail={profile.email}
       />
-      <div className="flex-1 flex flex-col min-h-screen overflow-x-hidden">
-        <TopBar title="B2B Operations Management" />
-        <main className="flex-1 flex flex-col bg-slate-950">
+      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar
+          userRole={profile.user_type}
+          userId={user.id}
+          initialNotifications={notifications || []}
+        />
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-background">
           {children}
         </main>
       </div>

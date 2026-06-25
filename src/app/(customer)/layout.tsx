@@ -33,16 +33,27 @@ export default async function CustomerLayout({ children }: CustomerLayoutProps) 
     redirect('/pending-approval');
   }
 
+  const { data: notifications } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('is_read', false)
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false });
+
   return (
-    <div className="flex bg-slate-950 min-h-screen text-slate-100 font-sans">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <SidebarNav
         userRole="customer"
         userName={profile.name}
         userEmail={profile.email}
       />
-      <div className="flex-1 flex flex-col min-h-screen overflow-x-hidden">
-        <TopBar title="B2B Customer Ordering Platform" />
-        <main className="flex-1 flex flex-col bg-slate-950">
+      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar
+          userRole="customer"
+          userId={user.id}
+          initialNotifications={notifications || []}
+        />
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-background">
           {children}
         </main>
       </div>

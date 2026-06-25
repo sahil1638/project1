@@ -40,6 +40,14 @@ export type AuthState = {
     password?: string[];
     global?: string[];
   };
+  fields?: {
+    name?: string;
+    mobile_number?: string;
+    company_name?: string;
+    gst_number?: string;
+    email?: string;
+  };
   message?: string;
   success?: boolean;
 };
+
